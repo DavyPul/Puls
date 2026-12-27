@@ -1,0 +1,169 @@
+.wellness .recoveryTabs .seg {
+  display:grid;
+  grid-template-columns:repeat(6,minmax(0,1fr));
+  width:100%;
+}
+.wellness .recoveryTabs .seg button {padding:8px 4px; min-height:42px}
+.healthStrip {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--g)}
+.healthStrip button {
+  display:flex;
+  flex-direction:column;
+  align-items:flex-start;
+  text-align:left;
+  min-width:0;
+  padding:18px var(--pad);
+  gap:4px;
+  color:var(--label);
+  font-weight:550;
+  letter-spacing:-.02em;
+}
+.healthStrip button:hover {border-color:var(--hover-border);background:var(--hover-panel)}
+.healthStrip .row {color:var(--muted);margin-bottom:8px;width:100%}
+.healthStrip b {font-weight:680;letter-spacing:-.045em;color:var(--white);font-size:clamp(1.05rem,3vw,1.58rem)}
+.healthStrip small {font-weight:450;letter-spacing:0}
+.periodPick {gap:8px}
+.periodPick .seg {width:fit-content}
+.healthCols {align-items:start}
+.healthRight {text-align:right}
+.healthCols .stat {font-size:clamp(1.65rem,3.8vw,2.4rem);line-height:1.13;margin:6px 0}
+.healthCols .summary b,.inset .summary b {font-size:clamp(.88rem,2.25vw,1.12rem);overflow-wrap:anywhere}
+.healthCols p,.sourceLine p,.entryMore p,.sleepTip p {font-size:.94rem;line-height:1.55;color:var(--secondary);margin:0}
+.healthCols p b,.healthCols p strong {color:var(--white)}
+.healthCols small,.sourceLine small,.sleepTip small {line-height:1.48}
+.healthCols .caption {font-size:.87rem;color:var(--sub)}
+.clockPair .inset {display:grid;gap:4px;justify-items:start}
+.clockPair b {font-size:1.7rem;letter-spacing:-.04em}
+.clockPair svg {margin-bottom:7px}
+.wellness .inset.sleepTip {background:var(--brief-bg);border:1px solid var(--line);display:grid;gap:10px}
+.sleepTip .btn {justify-self:start}
+.healthHistory {max-height:340px;overflow-y:auto;scrollbar-width:thin}
+.healthHistory .listline span,.healthHistory .setRow b {overflow-wrap:anywhere}
+.healthHistory .listline small,.setRow small,.healthTable small {display:block;margin-top:3px;font-weight:450}
+.healthHistory .listline {font-size:.94rem;gap:8px}
+.healthHistory .listline:hover,.healthHistory .listline:focus-visible {color:var(--green)}
+.healthHistory .journalLine {display:block}
+.journalLine>span+span,.journalLine>small+span {display:block;color:var(--label);margin-top:5px}
+.healthTable>div {display:grid;grid-template-columns:1.18fr 1fr 1fr;align-items:center;font-size:.95rem;gap:5px;padding:12px 0}
+.healthTable>div+div,.setRow+.setRow {border-top:1px solid var(--line)}
+.healthTable>div:first-child {padding-top:0;font-size:.85rem;color:var(--sub)}
+.healthTable b {text-align:right;letter-spacing:-.025em}
+.healthTable span {color:var(--secondary);overflow-wrap:anywhere}
+.setRow {padding:9px 0}
+.setRow .inline {gap:3px}
+.setRow .iconbtn {width:36px;height:40px}
+.weekLift {padding:9px 0;font-size:.9rem}
+.weekLift .row {margin-bottom:6px}
+.basis,.entryMore {border-top:1px solid var(--line);padding-top:9px}
+.basis summary,.entryMore summary {
+  display:flex;
+  gap:6px;
+  cursor:pointer;
+  align-items:center;
+  color:var(--accent-label);
+  font-size:.91rem;
+  font-weight:600;
+  min-height:39px;
+  list-style:none;
+}
+.basis summary::-webkit-details-marker,.entryMore summary::-webkit-details-marker {display:none}
+.basis summary span {color:var(--sub);font-weight:450}
+.basis summary::after,.entryMore summary::after {
+  content:"";
+  margin-left:auto;
+  margin-right:6px;
+  width:7px;
+  height:7px;
+  transform:rotate(45deg);
+  border:solid currentColor;
+  border-width:0 1.5px 1.5px 0;
+}
+.basis[open] summary::after,.entryMore[open] summary::after {transform:rotate(225deg)}
+.entryMore .pair {margin:14px 0}
+.sourceLine {padding:13px 0;display:grid;gap:4px}
+.sourceLine+.sourceLine {border-top:1px solid var(--line)}
+.sourceLine a {color:var(--green);font-size:.88rem;font-weight:600;width:fit-content;text-decoration:none;padding:6px 0}
+.sourceLine a:hover {text-decoration:underline}
+.sourceLine p {font-size:.89rem}
+.sourceLine small {color:var(--sub)}
+.tempGraph {display:flex;gap:10px;height:164px;margin:10px 0}
+.tempAxis {display:flex;flex-direction:column;justify-content:space-between;text-align:right}
+.tempAxis small,.skinGraph small {font-size:.78rem}
+.tempRange {position:relative;flex:1}
+.tempBars,.tempRange input[type=range] {position:absolute;inset:0;width:100%;height:100%;padding:0;margin:0}
+.tempBars {display:flex;border-block:1px solid var(--grid)}
+.tempBars:before {content:"";position:absolute;top:50%;width:100%;border-top:1px dashed var(--muted)}
+.tempBars span {position:relative;flex:1}
+.tempBars .current {background:var(--soft);outline:1px solid var(--muted);border-radius:3px}
+.tempBars i {position:absolute;min-height:2px;max-width:22px;width:78%;left:50%;transform:translateX(-50%);border-radius:3px}
+.tempRange input[type=range] {opacity:0;cursor:crosshair;touch-action:pan-y}
+.tempRange:focus-within {outline:1px solid var(--green);outline-offset:3px;border-radius:4px}
+@media (max-width:800px){
+  .wellness .recoveryTabs .seg {grid-template-columns:repeat(3,minmax(0,1fr))}
+  .wellness .recoveryTabs .seg button {padding:7px 0;min-height:40px;font-size:.88rem}
+  .healthStrip {gap:9px}
+  .healthStrip button {border-radius:15px;padding:14px 11px;font-size:.86rem}
+  .healthStrip small {font-size:.75rem}
+  .healthStrip .row {margin-bottom:4px}
+  .healthTable>div {font-size:.89rem}
+  .periodPick .seg {width:100%}
+  .healthTable small {font-size:.76rem}
+  .clockPair {gap:10px}
+  .healthCols .summary b,.inset .summary b {font-size:1rem}
+  .healthHistory .listline {font-size:.9rem}
+}
+@media (max-width:395px){
+  .healthStrip button {padding:12px 8px;font-size:.78rem}
+  .healthStrip small {font-size:.69rem}
+  .healthStrip b {font-size:1rem}
+  .wellness .recoveryTabs .seg button {font-size:.81rem}
+  .healthStrip {gap:6px}
+  .healthTable>div {font-size:.82rem}
+  .healthCols .summary b,.inset .summary b {font-size:.87rem}
+  .healthCols .stat {font-size:1.5rem}
+  .healthCols .listline {font-size:.83rem}
+  .setRow .inline {gap:0}
+}
+@media (max-width:340px) {
+  .wellness .recoveryTabs .seg {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .healthStrip {grid-template-columns:1fr}
+  .healthStrip button {display:grid;grid-template-columns:32px 1fr 1fr;align-items:center;padding:10px}
+  .healthStrip .row {grid-row:span 2}
+  .healthStrip .row svg+svg {display:none}
+  .healthStrip b {grid-row:span 2;text-align:right}
+  .healthStrip small {grid-column:2}
+  .healthCols .summary b,.inset .summary b {font-size:.81rem}
+}
+
+/* Online storage is an explicit choice on every device. */
+.pulsCloudLink {
+  min-height:50px;
+  padding:12px 14px;
+  margin:16px 0;
+  gap:10px;
+  border-radius:14px;
+  background:var(--inset);
+  border:1px solid var(--line);
+  font-size:1rem;
+}
+.pulsCloudLink:hover {border-color:var(--accent-line)}
+.pulsCloudLink.compact {margin:0}
+.pulsCloudLink small {text-align:right;color:var(--accent-label);font-size:.875rem}
+.pulsCloudLink svg,.cloudState svg,.cloudInfo svg {color:var(--green);flex-shrink:0}
+.cloudBox p {font-size:1rem;line-height:1.55;margin:.45rem 0 0;color:var(--secondary)}
+.cloudBox .inset:first-child {background:var(--battery-bg);border:1px solid var(--accent-line)}
+.cloudBox .inset .row {gap:6px 12px;padding:8px 0}
+.cloudBox .inset .row+.row {border-top:1px solid var(--line)}
+.cloudBox .cloudCount {font-size:.9rem;color:var(--sub)}
+.cloudBox .cloudCount b {font-weight:680;color:var(--white)}
+.cloudBox .cloudState {display:flex;align-items:center;gap:8px;color:var(--accent-label);font-size:.94rem;font-weight:600;margin-top:8px}
+.cloudConsent {display:flex;align-items:flex-start;line-height:1.5;gap:12px;cursor:pointer;color:var(--label);font-size:1rem}
+.cloudConsent input[type=checkbox] {margin:2px 0;flex:0 0 22px;width:22px;height:22px;accent-color:var(--green)}
+.cloudBox .cloudWarning {color:var(--orange)}
+.cloudBox .cloudInfo p {font-size:.91rem;line-height:1.54}
+.cloudBox .entryMore {padding-bottom:10px}
+.cloudBox .entryMore .stack {margin-top:8px}
+@media (max-width:400px) {
+  .cloudBox .inset .row h3 {width:100%}
+  .pulsCloudLink {padding:10px;font-size:.95rem}
+  .pulsCloudLink small {font-size:.84rem}
+}

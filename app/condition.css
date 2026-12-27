@@ -1,0 +1,134 @@
+.condLink {
+  width:100%;
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr) auto auto;
+  align-items:center;
+  gap:23px;
+  padding:16px var(--pad);
+  text-align:left;
+  min-height:82px;
+  background:linear-gradient(115deg,color-mix(in srgb,var(--mint) 5%,var(--panel)),var(--panel) 65%);
+}
+.daybrief + .condLink {margin-top:var(--g)}
+.condLink:hover {border-color:var(--accent-line);background:var(--hover-panel)}
+.condLinkTitle,.condLinkFigure {display:grid;gap:4px;line-height:1.2}
+.condLinkTitle b {font-size:1.09rem;letter-spacing:-.03em}
+.condLink .spark {margin:0 auto;width:min(100%,520px);height:45px}
+.condLinkFigure {text-align:right;grid-column:3}
+.condLinkFigure b {font-size:1.35rem;letter-spacing:-.035em;color:var(--mint)}
+.condLinkFigure b small {font-weight:550;letter-spacing:0}
+.condTabs {align-self:flex-start;max-width:100%}
+.condTabs .seg button {min-width:132px}
+.condPeriod {gap:8px}
+.condPage .demoNotice {padding:8px 14px;font-size:.88rem;gap:6px}
+.condGrid {display:grid;grid-template-columns:minmax(0,1.58fr) minmax(0,1fr);align-items:start;gap:var(--g)}
+.condBlock,.condNote {display:flex;flex-direction:column;gap:15px;min-width:0}
+.condBlock p,.condNote p {color:var(--secondary);font-size:.92rem;line-height:1.53;margin:0}
+.condBlock small,.condNote small {line-height:1.36}
+.condBlock p.condSubtle,.condExplain p,.condMethod p {font-size:.86rem;color:var(--sub)}
+.condBlock .basis, .condBlock .entryMore {padding-top:6px}
+.condBlock .sourceLine p {font-size:.88rem;color:var(--sub)}
+.condBlock .basis+.entryMore,.condBlock .entryMore+.basis {margin-top:-9px}
+.condFilters {display:grid;grid-template-columns:1fr 1.05fr;gap:9px}
+.condFilters select {
+  min-width:0;width:100%;height:43px;line-height:1.2;padding:0 24px 0 11px;
+  border-radius:11px;background-color:var(--inset);background-position:right 6px center;
+  font-size:.92rem;color:var(--label);text-overflow:ellipsis;border:1px solid var(--control-border);
+}
+.condHeadline {align-items:center;font-variant-numeric:tabular-nums;gap:8px}
+.condBig {font-size:clamp(2rem,4vw,2.7rem);font-weight:660;letter-spacing:-.05em;line-height:1.12;margin-top:3px}
+.condBig small,.condDelta b small {font-weight:480;font-size:.86rem;color:var(--sub);letter-spacing:0}
+.condHeadline .link {text-align:right;font-size:.84rem;max-width:42%}
+.condDelta {display:grid;gap:4px;max-width:47%;text-align:right}
+.condDelta b {color:var(--mint);font-size:1.26rem;letter-spacing:-.025em}
+.condDelta small,.condCaption {font-size:.8rem}
+.condCaption {max-width:41%;text-align:right}
+.condLegend {display:flex;align-items:center;gap:9px 16px;flex-wrap:wrap;font-size:.87rem;font-weight:600;line-height:1.2}
+.condLegend span {color:var(--label)}
+.condLegend i {width:17px;border-top:3px solid var(--mint);display:block}
+.condLegend button {padding:9px 11px;border:1px solid var(--control-border);border-radius:11px;color:var(--sub);min-height:40px}
+.condLegend button[aria-pressed='true'] {background:var(--soft);color:var(--violet)}
+.condLegend button i {border-top:2px dashed var(--violet)}
+.condGraph {
+  display:grid;grid-template-columns:max-content minmax(0,1fr);
+  margin:4px 10px 0 0;gap:8px 12px;font-variant-numeric:tabular-nums;
+  color:var(--sub);font-size:.76rem;line-height:1.25;
+}
+.condTicks {height:79.5%;width:32px;position:relative}
+.oxygenGraph .condTicks {height:100%}
+.condTicks span {position:absolute;right:0;transform:translateY(-50%)}
+.condDates {grid-column:2;display:flex;justify-content:space-between;margin-top:3px}
+.condPlot {height:clamp(220px,24vw,292px);touch-action:pan-y;cursor:crosshair;outline-offset:6px;user-select:none;min-width:0}
+.oxygenGraph .condPlot {height:160px}
+.condPlot:focus-visible {outline:2px solid var(--green)}
+.condPlot svg {width:100%;height:100%;overflow:visible}
+.condStroke {fill:none;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.condFoot {margin-top:-3px}
+.condFoot small:first-child {margin-bottom:3px;color:var(--label)}
+.condFoot small i {width:12px;height:9px;border-radius:2px;background:var(--blue);opacity:.75}
+.condArrows {gap:6px}
+.condArrows .iconbtn {width:41px;height:41px}
+.condDay,.condCompare,.condExplain {display:grid;gap:7px;min-width:0}
+.condDay,.condCompare {background:var(--inset);border:1px solid var(--line);border-radius:14px;padding:14px 15px}
+.condDay .row {gap:5px;font-size:.94rem}
+.condDay .row span {color:var(--mint);font-weight:600}
+.condDay small b {color:var(--label)}
+.condSession {display:flex;gap:11px;align-items:center;text-align:left;font-size:.88rem;padding:10px 0;border-top:1px solid var(--line)}
+.condSession span {display:grid;flex:1;gap:2px;overflow-wrap:anywhere}
+.condSession:hover b {color:var(--mint)}
+.condSession>svg:last-child {color:var(--sub)}
+.condCompare {grid-template-columns:1fr 1fr}
+.condCompare span {display:grid;gap:4px;text-align:center}
+.condCompare span+span {border-left:1px solid var(--line)}
+.condCompare b {font-size:1.4rem;letter-spacing:-.035em}
+.condCompare span+span b {color:var(--sky)}
+.condNote {background:var(--brief-bg);gap:10px}
+.condExplain b {font-size:.94rem;color:var(--label)}
+.condBlock .condCaution {color:var(--orange)}
+.condMethod p {padding:5px 0 7px;overflow-wrap:anywhere}
+.condMethod p+p {margin:0}
+.condBlank {display:grid;justify-items:start;gap:12px;padding:14px 0}
+.condTypes button {min-width:0}
+@media (max-width:970px) {
+  .condGrid {grid-template-columns:minmax(0,1fr)}
+  .condBlock {gap:14px}
+}
+@media (max-width:660px) {
+  .condLink {gap:12px;padding:14px 15px}
+  .condLink .spark {height:38px;max-width:160px}
+  .condLink small {font-size:.77rem}
+  .condLinkFigure b {font-size:1.15rem}
+  .condTabs {width:100%}
+  .condTabs .seg button {min-width:0}
+  .condPeriod .seg {width:100%}
+  .condPeriod .seg button {padding:8px 3px;font-size:.835rem}
+  .condPeriod>small {display:none}
+  .condPage .demoNotice {font-size:.8rem}
+  .condPage .demoNotice .link {font-size:.8rem}
+  .condGraph {font-size:.74rem;gap:8px 9px;margin-right:8px}
+  .condFilters select {font-size:.86rem;padding-left:9px}
+  .condArrows .iconbtn {width:39px;height:39px}
+  .condBlock .condFoot small,.condHeadline small,.condCompare small {font-size:.78rem}
+}
+@media (max-width:430px) {
+  .condLink {padding:13px 10px 13px 14px;gap:9px}
+  .condLinkTitle b {font-size:1rem}
+  .condLinkTitle small,.condLinkFigure small {font-size:.72rem}
+  .condLegend {gap:7px;font-size:.8rem;justify-content:space-between}
+  .condLegend button {padding:9px}
+  .condFilters {gap:6px}
+  .condFilters select {font-size:.8rem}
+  .condBlock,.condNote {padding:16px}
+  .condDay,.condCompare {padding:12px}
+  .condHeadline .link {max-width:37%}
+}
+@media (max-width:365px) {
+  .condLink .spark {display:none}
+  .condLink {grid-template-columns:auto 1fr auto auto}
+  .condPeriod .seg button {font-size:.73rem}
+  .condLegend {font-size:.74rem}
+  .condFilters {grid-template-columns:minmax(0,1fr)}
+  .condHeadline .link {font-size:.75rem}
+  .condFoot {gap:6px}
+  .condBlock .condFoot small {font-size:.72rem}
+}

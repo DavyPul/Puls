@@ -1,0 +1,385 @@
+import {
+  type Activity,
+  type Day,
+  type Data,
+  combine,
+  defined,
+  typeOfSport,
+  empty,
+  iso,
+} from './core'
+import { discipline } from './sports'
+import {
+  localStamp, maxSegments, minuteMs, normalizeNight, validInstant, withNight,
+  type SleepInterval, type SleepTimeline,
+} from './sleep-timeline'
+type Row = Record<string, unknown>
+const objectFields = (value: unknown): Row =>
+  value && typeof value === 'object' && !Array.isArray(value) ? value as Row : {}
+export const validDate = (s: string) =>
+  /^\d{4}-\d\d-\d\d$/.test(s) &&
+  Number.isFinite(Date.parse(s)) &&
+  new Date(s).toISOString().slice(0, 10) === s
+export function num(x: unknown): number | undefined {
+  if (x == null || (typeof x === 'string' && !x.trim()) || typeof x === 'boolean' || typeof x === 'object') return
+  const n = Number(x)
+  if (Number.isFinite(n)) return n
+}
+const pos = (n: unknown, max = 1e8) => {
+  const a = num(n)
+  return a != null && a >= 0 && a <= max ? a : undefined
+}
+const mm = (n: unknown) => {
+  const seconds = pos(n, 86400)
+  return seconds == null ? undefined : seconds / 60
+}
+export function deviation(v: unknown) {
+  const value = num(v)
+  return value != null && Math.abs(value) <= 10 ? value : undefined
+}
+export function countValue(v: unknown) {
+  const value = pos(v, 100000)
+  return value != null && Number.isInteger(value) && value > 0 ? value : undefined
+}
+function stamp(v: unknown) {
+  if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}[T ]/.test(v))
+    return Date.parse(/Z$|[+-]\d{2}:?\d{2}$/.test(v) ? v : v + 'Z')
+  const n = num(v)
+  if (n == null || n < 1e9) return NaN
+  return n < 1e11 ? n * 1000 : n
+}
+// Garmin's local timestamps encode wall time. Use Brussels only as a fallback for UTC-only data.
+function sleepClock(local: unknown, gmt: unknown) {
+  const wall = typeof local === 'string' ? local.replace(/([+-]\d{2}:?\d{2})$/, '') : local
+  const t = new Date(stamp(wall))
+  if (Number.isFinite(+t)) return t.getUTCHours() * 60 + t.getUTCMinutes()
+  const utc = new Date(stamp(gmt))
+  if (!Number.isFinite(+utc)) return
+  const [h,m] = utc.toLocaleTimeString('en-GB',{timeZone:'Europe/Brussels',hourCycle:'h23',hour:'2-digit',minute:'2-digit'}).split(':').map(Number)
+  return h * 60 + m
+}
+export function dateFrom(v: unknown) {
+  if (!v) return ''
+  if (typeof v === 'number' || v instanceof Date) {
+    const a = new Date(v)
+    return Number.isFinite(+a) ? iso(a) : ''
+  }
+  return String(v).slice(0, 10)
+}
+const levelStage = ['deep','light','rem','awake'] as const
+function garminNight(o: Row): SleepTimeline | undefined {
+  const parts: SleepInterval[] = []
+  function add(value:unknown, label?:string) {
+    const row=objectFields(value)
+    const level=label ?? row.activityLevel ?? row.stage ?? row.sleepLevel ?? row.stageType
+    const code=num(level)
+    const name=String(level).trim().toLowerCase().replace(/[_ -]?sleep$/,'')
+    const stage=code!=null ? levelStage[code] : levelStage.find(s=>s===name)
+    const start=stamp(row.startGMT ?? row.startGmt ?? row.startTimestampGMT ?? row.startTimeGMT ??
+      row.startTimeInSeconds ?? row.StartTimeInSeconds ?? row.startInSeconds)
+    const stop=row.endGMT ?? row.endGmt ?? row.endTimestampGMT ?? row.endTimeGMT ??
+      row.endTimeInSeconds ?? row.EndTimeInSeconds ?? row.endInSeconds
+    // A duration only locates a phase when paired with its own start instant.
+    const length=pos(row.durationInSeconds,86400)
+    const end=stop==null && length ? start+length*1000 : stamp(stop)
+    parts.push({start,end,stage:stage ?? 'unknown'})
+  }
+  // Movement and heart-rate samples are not sleep levels.
+  const levels = o.sleepLevels ?? o.sleepStages
+  if (Array.isArray(levels) && levels.length) {
+    if (levels.length > 2 * maxSegments) return
+    for (const level of levels) add(level)
+  } else {
+    for(const [stage, periods] of Object.entries(objectFields(o.sleepLevelsMap ?? o.SleepLevelsMap ?? levels))) {
+      if (!Array.isArray(periods)) continue
+      if (parts.length + periods.length > 2 * maxSegments) return
+      for(const period of periods) add(period,stage)
+    }
+  }
+  if (!parts.length) return
+  const start = stamp(o.sleepStartTimestampGMT ?? o.sleepStartTimestampGmt ?? o.startTimeInSeconds ?? o.StartTimeInSeconds)
+  const end = stamp(o.sleepEndTimestampGMT ?? o.sleepEndTimestampGmt)
+  const segments = normalizeNight(parts,validInstant(start)?start:undefined,validInstant(end)?end:undefined)
+  if (!segments) return
+  // Honour an explicit local clock outside Belgium. For a changing offset,
+  // keep both original instants and let Brussels handle summer/winter time.
+  const offsets = [[o.sleepStartTimestampLocal,start],[o.sleepEndTimestampLocal,end]] as const
+  const minutes=offsets.map(([v,t])=>(stamp(typeof v==='string'?v.replace(/([+-]\d{2}:?\d{2})$/,''):v)-t)/minuteMs)
+    .filter(n=>Number.isInteger(n) && n>=-720 && n<=840)
+  const offset = minutes[0] ?? (num(o.startTimeOffsetInSeconds ?? o.StartTimeOffsetInSeconds) ?? NaN)/60
+  const useOffset = Number.isInteger(offset) && offset>=-720 && offset<=840 && minutes.every(n=>n===offset)
+  return {source:'garmin',segments,...(useOffset?{offsetMinutes:offset}:{})}
+}
+function latestEnergy(o:Row) {
+  let batteryAt=0,battery:number|undefined
+  const points=o.bodyBatteryValuesArray
+  if(!Array.isArray(points))return
+  for(const point of points) {
+    if(!Array.isArray(point))continue
+    const at=stamp(point[0]), v=pos(point.length>=3 ? point[2] : point[1],100)
+    if(!v || !Number.isFinite(at) || at<1e12 || at<batteryAt || at>Date.now()+60000)continue
+    if(typeof point[1]==='string' && /MISSING|INVALID|UNMEASUR|UNKNOWN|NO_DATA|OFF_BODY|NOT_WORN/i.test(point[1]))continue
+    batteryAt=at
+    battery=v
+  }
+  return battery!=null?{battery,batteryAt}:undefined
+}
+function series(o: Row, battery: boolean, stress = false) {
+  const list = stress ? (o.stressValuesArray ?? o.stressLevelValuesArray) : battery ? o.bodyBatteryValuesArray : o.heartRateValues
+  if (!Array.isArray(list) || !list.length) return
+  const slots: number[][] = Array.from({ length: 144 }, () => [])
+  // The API can mix epochs in seconds, milliseconds, and UTC strings.
+  // Keep the relative millisecond offsets used in exported activity files too.
+  const instant=(v:unknown)=>typeof v==='number' && v>=0 && v<1e9 ? v : stamp(v)
+  const origin=instant(o.startTimestampGMT ?? o.startTimestampGmt)
+  for (const point of list) {
+    if (!Array.isArray(point) || (battery&&typeof point[1]==='string'&&/MISSING|INVALID|UNMEASUR|UNKNOWN|NO_DATA|OFF_BODY|NOT_WORN/i.test(point[1]))) continue
+    const t = instant(point[0]),
+      v = pos(battery ? (point.length>=3 ? point[2] : point[1]) : point[1], battery || stress ? 100 : 260)
+    if (!Number.isFinite(t) || v == null || (!stress && !v)) continue
+    let idx = Math.floor((t - origin) / 600000)
+    if (!Number.isFinite(idx)) {
+      const [h, m] = new Date(t)
+        .toLocaleTimeString('en-GB', {
+          timeZone: 'Europe/Brussels',
+          hour12: false,
+          hour: '2-digit',
+          minute: '2-digit',
+        })
+        .split(':')
+        .map(Number)
+      idx = Math.floor((h * 60 + m) / 10)
+    }
+    if (slots[idx]) slots[idx].push(v)
+  }
+  if (!slots.some((x) => x.length)) return
+  return slots.map((xs) => (xs.length ? Math.round(xs.reduce((a, b) => a + b) / xs.length) : null))
+}
+function maxOxygen(row: Row) {
+  return pos(row.vo2MaxPreciseValue, 120) || pos(row.vo2MaxValue, 120) || undefined
+}
+export function dayRead(r: Row): Day | undefined {
+  const bike = objectFields(r.cycling), generic = objectFields(r.generic)
+  const o = { ...r, ...objectFields(r.dailySleepDTO), ...objectFields(r.hrvSummary) },
+    timeline = garminNight(o),
+    date = dateFrom(o.calendarDate || o.CalendarDate || o.date || o.sleepDate || o.summaryDate || bike.calendarDate || generic.calendarDate ||
+      (timeline && localStamp(timeline.segments.at(-1)!.end, timeline.offsetMinutes)))
+  if (!validDate(date)) return
+  const b = objectFields(o.bodyBattery),
+    hr = objectFields(o.heartRate),
+    stepFields = objectFields(o.steps),
+    score = objectFields(objectFields(o.sleepScores).overall).value ?? objectFields(o.sleepScore).overallScore ?? o.overallSleepScore ?? o.sleepScore
+  const temp = deviation(o.skinTempDeviationCelsius ?? o.avgSkinTempDeviationCelsius ??
+    o.skinTemperatureDeviationCelsius ?? o.skinTempDeviation ?? o.skinTemperatureDeviation)
+  const sleepNeed = pos(o.sleepNeedMinutes ?? objectFields(o.sleepNeed).actual, 1440)
+  const current=latestEnergy(o)
+  const readings=Array.isArray(o.hrvReadings)?o.hrvReadings.flatMap(item=>{
+    const row=objectFields(item)
+    const at=stamp(row.readingTimeGMT??row.readingTimeGmt??row.timestampGMT),value=pos(row.hrvValue,600)
+    return validInstant(at)&&value&&value>=1?[{at,value}]:[]
+  }).sort((a,b)=>a.at-b.at).slice(-600):[]
+  const weight=pos(o.weight,1000000)
+  const muscle=pos(o.muscleMass,500000)
+  const meters=pos(o.totalDistanceMeters ?? objectFields(o.distance).totalMeters)
+  const moderate=mm(o.moderateIntensityMinutesInSeconds)??pos(o.moderateIntensityMinutes,1440)
+  const vigorous=mm(o.vigorousIntensityMinutesInSeconds)??pos(o.vigorousIntensityMinutes,1440)
+  const d: Day = defined({
+    date,
+    batteryAt:current?.batteryAt,
+    hrvReadings:readings.length?readings:undefined,
+    dayOx:pos(o.averageSpO2,100)||undefined,lastOx:pos(o.latestSpO2,100)||undefined,
+    weightKg:weight && weight>=1000?weight/1000:undefined,
+    muscleKg:muscle && muscle>=1000?muscle/1000:undefined,
+    bmi:pos(o.bmi,150)||undefined,fatPercent:pos(o.bodyFat,100)||undefined,bodyWater:pos(o.bodyWater,100)||undefined,
+    distanceDay: meters==null?undefined:meters/1000,
+    totalCal:pos(o.totalKilocalories),restCal:pos(o.bmrKilocalories),
+    floors:pos(o.floorsAscended),water:pos(o.valueInML),sweat:pos(o.sweatLossInML),
+    oxygenLow:pos(o.lowestSpO2Value,100)||undefined,
+    sleepHr:pos(o.avgSleepHeartRate??o.averageSleepHeartRate,260)||undefined,
+    moderate,vigorous,
+    fitnessAge: pos(o.fitnessAge,130) && Number(o.fitnessAge)>=1 ? Number(o.fitnessAge):undefined,
+    ageGoal: pos(o.achievableFitnessAge,130) && Number(o.achievableFitnessAge)>=1 ? Number(o.achievableFitnessAge):undefined,
+    readiness: pos(o.trainingReadinessScore ?? objectFields(o.trainingReadiness).score,100),
+    napMinutes: mm(o.napTimeSeconds ?? o.napDurationInSeconds ?? o.totalNapTimeSeconds),
+    sleepNeed: sleepNeed != null && sleepNeed >= 1 ? sleepNeed : undefined,
+    stressCurve: series(o,false,true),
+    stressHigh: mm(o.highStressDurationInSeconds ?? o.highStressDuration),
+    pulse: series(o, false),
+    energy: series(o, true),
+    steps: pos(
+      o.totalSteps ??
+        stepFields.totalSteps ??
+        stepFields.total ??
+        stepFields.value ??
+        stepFields.stepCount ??
+        o.steps,
+    ),
+    rest: pos(hr.restingValue ?? o.restingHeartRate ?? o.restingHeartRateInBeatsPerMinute, 260) || undefined,
+    high: pos(hr.maxValue ?? o.maxHeartRate, 270) || undefined,
+    low: pos(hr.minValue ?? o.minHeartRate, 260) || undefined,
+    stress: pos(objectFields(o.stress).avgLevel ?? o.averageStressLevel ?? o.avgStressLevel, 100),
+    cal: pos(objectFields(o.calories).burnedActive ?? o.activeKilocalories ?? o.activeCalories),
+    active: pos(objectFields(o.intensityMinutes).total ?? o.intensityMinutes) ?? (moderate!=null && vigorous!=null?moderate+2*vigorous:undefined),
+    sleep: mm(o.sleepTimeSeconds ?? o.durationInSecondsAsleep) || undefined,
+    deep: mm(o.deepSleepSeconds ?? o.deepSleepInSeconds),
+    light: mm(o.lightSleepSeconds ?? o.lightSleepInSeconds),
+    rem: mm(o.remSleepSeconds ?? o.remSleepInSeconds),
+    awake: mm(o.awakeSleepSeconds ?? o.awakeDurationInSeconds),
+    awakeCount: Number.isInteger(pos(o.awakeCount,1440)) ? Number(o.awakeCount) : undefined,
+    ox: pos(o.averageSpO2Value ?? o.avgSleepSpO2, 100) || undefined,
+    breath: pos(o.averageRespirationValue ?? o.avgSleepRespiration, 100) || undefined,
+    temp,
+    tempManual: temp != null ? false : undefined,
+    sleepStart: sleepClock(o.sleepStartTimestampLocal, o.sleepStartTimestampGMT ?? o.sleepStartTimestampGmt),
+    sleepEnd: sleepClock(o.sleepEndTimestampLocal, o.sleepEndTimestampGMT ?? o.sleepEndTimestampGmt),
+    score: pos(score, 100),
+    hrv: pos(o.lastNightAvg ?? o.avgOvernightHrv ?? o.avgOvernightHRV, 600) || undefined,
+    hrvAvg: pos(o.weeklyAvg, 600) || undefined,
+    hrvHigh: pos(objectFields(o.baseline).balancedUpper),
+    hrvLow: pos(objectFields(o.baseline).balancedLow),
+    wakeBattery:
+      pos(b.atWakeTime ?? b.atWakeTimeValue ?? b.wakeTimeValue ?? o.bodyBatteryAtWakeTime, 100) || undefined,
+    peakBattery: pos(b.highestValue ?? b.maxValue ?? o.bodyBatteryHighestValue, 100) || undefined,
+    lowBattery: pos(b.lowestValue ?? b.minValue ?? o.bodyBatteryLowestValue, 100) || undefined,
+    battery: current?.battery ?? (
+      pos(
+        b.latestValue ??
+          b.endOfDayValue ??
+          o.bodyBatteryMostRecentValue ??
+          o.bodyBatteryEndOfDayValue ??
+          o.bodyBattery,
+        100,
+      ) || undefined),
+    charged: pos(b.chargedValue ?? o.bodyBatteryChargedValue ?? o.charged),
+    drained: pos(b.drainedValue ?? o.bodyBatteryDrainedValue ?? o.drained),
+    vo2: r.cycling === true ? maxOxygen(r) : maxOxygen(bike),
+    vo2General: maxOxygen(generic),
+  })
+  if (timeline && localStamp(timeline.segments.at(-1)!.end, timeline.offsetMinutes).slice(0,10) === date)
+    return withNight(d,timeline)
+  if (o.sleepStartTimestampGMT && o.sleepEndTimestampGMT && !d.sleep && d.awake != null && o.sleepTimeSeconds == null) {
+    const span = (stamp(o.sleepEndTimestampGMT) - stamp(o.sleepStartTimestampGMT)) / 60000 - (d.awake || 0)
+    if (span > 0 && span <= 1440) d.sleep = span
+  }
+  return Object.keys(d).length > 1 ? d : undefined
+}
+const brusselsTime = new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Brussels',
+      year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
+export function activityRead(r: Row, archive = false): Activity | undefined {
+  const o = { ...r, ...objectFields(r.summaryDTO) }
+  const local = o.startTimeLocal
+  const gmt = o.startTimeGmt ?? o.startTimeGMT ?? o.beginTimestamp
+  const t = local ?? gmt ?? o.startTime
+  const sec = pos(o.duration) || pos(o.elapsedDuration) || pos(o.movingDuration)
+  let date = dateFrom(t), clock = String(t).slice(11,16)
+  if (typeof t==='string' && /^\d{4}-\d{2}-\d{2}/.test(t) && !validDate(date)) return
+  if (local == null && (gmt != null || typeof t==='number' || /Z$|[+-]\d{2}:?\d{2}$/.test(String(t)))) {
+    const ms = stamp(t)
+    if (!Number.isFinite(ms)) return
+    // Workers run in UTC. Match the local Belgian date used by the activity calendar.
+    const fields = Object.fromEntries(brusselsTime.formatToParts(ms).map(x=>[x.type,x.value]))
+    date=fields.year+'-'+fields.month+'-'+fields.day
+    clock=fields.hour+':'+fields.minute
+  } else if (typeof local==='number'&&Number.isFinite(stamp(local))) {
+    const wall=new Date(stamp(local)).toISOString()
+    date=wall.slice(0,10)
+    clock=wall.slice(11,16)
+  }
+  if (!validDate(date) || (!sec && !o.activityId)) return
+  const type = String(
+    objectFields(o.activityType).typeKey ??
+      objectFields(o.activityTypeDTO).typeKey ??
+      objectFields(o.activityType).typeName ??
+      o.activityType ??
+      o.sportType ??
+      o.sport ??
+      '',
+  )
+  const sport = typeOfSport(type)
+  const detail = discipline(type, sport)
+  const change = num(o.bodyBatteryChange ?? o.differenceBodyBattery)
+  const garminId = o.activityId && /^\d+$/.test(String(o.activityId)) ? String(o.activityId) : undefined
+  const zones = Array.from(
+    { length: 5 },
+    (_, i) => pos(o['hrTimeInZone_' + (i + 1)] ?? o['hrTimeInZone' + (i + 1)]) || 0,
+  )
+  const c = archive ? 1000 : 1
+  return defined({
+    startMs:gmt!=null&&Number.isFinite(stamp(gmt))?stamp(gmt):undefined,
+    id: garminId ? 'g' + garminId : 'g' + date + clock + sport,
+    date,
+    clock: clock || '00:00',
+    name: String(o.activityName || o.name || detail).slice(0, 180),
+    sport,
+    discipline: detail,
+    sets: countValue(o.activeSets) ?? countValue(o.totalSets),
+    reps: countValue(o.totalReps ?? o.totalRepetitions),
+    load: pos(o.activityTrainingLoad ?? o.trainingLoad),
+    aerobic: pos(o.aerobicTrainingEffect ?? o.trainingEffect, 5),
+    anaerobic: pos(o.anaerobicTrainingEffect, 5),
+    batteryChange: change != null && Math.abs(change) <= 100 ? change : undefined,
+    parentId:
+      o.parentId && /^[1-9]\d*$/.test(String(o.parentId)) && String(o.parentId) !== garminId
+        ? String(o.parentId)
+        : undefined,
+    km: pos(o.distance) != null ? Number(o.distance) / (archive ? 100000 : 1000) : undefined,
+    sec: Math.round((sec || 0) / c),
+    climb: pos(o.elevationGain) != null ? Number(o.elevationGain) / (archive ? 100 : 1) : undefined,
+    hr: pos(o.averageHR ?? o.avgHr ?? o.avgHR, 265) || undefined,
+    maxHr: pos(o.maxHR ?? o.maxHr, 265) || undefined,
+    rpm: pos(o.averageBikingCadenceInRevPerMinute ?? o.avgBikeCadence ?? o.avgCyclingCadenceInRevPerMinute),
+    power: pos(o.avgPower ?? o.averagePower ?? o.avgPowerInWatts),
+    np: pos(o.normPower ?? o.normalizedPower ?? o.normalizedPowerInWatts),
+    cal: pos(o.calories) != null ? Number(o.calories) / (archive ? 4.184 : 1) : undefined,
+    garminId,
+    zones: zones.some((n) => n > 0) ? zones.map((n) => n / c) : undefined,
+  })
+}
+export function garminRows(obj: unknown): Row[] {
+  if (!obj || typeof obj !== 'object') return []
+  if (Array.isArray(obj)) return obj.filter((x) => x && typeof x === 'object')
+  const row = objectFields(obj)
+  for (const k of [
+    'data',
+    'hrvSummaries',
+    'dailySummaries',
+    'dailySleepSummaries',
+    'summarizedActivitiesExport',
+    'activities',
+    'activityList',
+    'sleepSummaries',
+    'sleeps',
+    'userDailySummaries',
+    'dailySummaryList',
+    'dailySummary',
+  ])
+    if (row[k] && typeof row[k] === 'object') return garminRows(row[k])
+  return [row]
+}
+export function parseGarmin(obj: unknown): Data {
+  const days: Day[] = [],
+    acts: Activity[] = []
+  for (const row of garminRows(obj)) {
+    if (row.summarizedActivitiesExport) {
+      for (const x of garminRows(row)) {
+        const a = activityRead(x, true)
+        if (a) acts.push(a)
+      }
+      continue
+    }
+    if (row.startTimeLocal || row.activityId || row.summaryDTO || row.beginTimestamp) {
+      const a = activityRead(
+        row,
+        !!objectFields(obj).summarizedActivitiesExport ||
+          (row.beginTimestamp != null && typeof row.startTimeLocal === 'number'),
+      )
+      if (a) {
+        acts.push(a)
+        continue
+      }
+    }
+    const d = dayRead(row)
+    if (d) days.push(d)
+  }
+  return combine(empty, { days, acts })
+}

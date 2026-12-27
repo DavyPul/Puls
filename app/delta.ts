@@ -1,0 +1,65 @@
+import {iso,shift,type Activity,type Data,type Day} from './core'
+import {hasSleepSummary} from './sleep-timeline'
+export const parts=['summary','heart','energy','oxygen','night','hrv','age','activities','water','weight','ox'] as const
+export type Part=typeof parts[number]
+export function selectParts(day:Day|undefined,live:boolean,final=false):Part[] {
+  const update=live||final
+  return parts.filter(key=>{
+    switch(key){
+      case 'activities':return update||!day
+      case 'summary':return update||day?.steps==null||day?.rest==null
+      case 'energy':return update||!day?.energy
+      case 'heart':return update||!day?.pulse
+      case 'night':return !day?.sleepTimeline || !day.sleep || day.sleepTimeline.partialStart
+      case 'hrv':return !day?.hrv||!day.hrvReadings
+      case 'age':return !day?.fitnessAge
+      case 'oxygen':return update||(!day?.vo2&&!day?.vo2General)
+      case 'ox':return update||day?.dayOx==null
+      case 'weight':return update||day?.weightKg==null
+      case 'water':return update||day?.water==null
+    }
+  })
+}
+export type Ledger={through?:string;closed?:string;checked?:Record<string,number>;sleep?:Record<string,number>}
+export function gap(data:Data,ledger:Ledger,last:string,today:string,selected:string,night:boolean,now:number) {
+  const days=new Map(data.days.map(d=>[d.date,d]))
+  const day=days.get(selected)
+  const due=(stamp=0)=>now-stamp>=86400000
+  // Only fetch missing detail for the visible week, one night per background pass.
+  // Don't re-query all seven summaries when a provider only sends daily totals.
+  if(night && selected<=today)for(let i=0;i<7;i++){
+    const date=shift(selected,-i),record=days.get(date)
+    const previous=ledger.sleep?.[date]
+    if(record?.sleepTimeline && !record.sleepTimeline.partialStart)continue
+    if(i>0 && (!record || !hasSleepSummary(record) || previous))continue
+    if(due(previous))return {date,parts:['night'] as Part[],kind:'night' as const}
+  }
+  const missing=(date:string,record?:Day,final=false)=>selectParts(record,false,final)
+    .filter(part=>part!=='night'||due(ledger.sleep?.[date]))
+  // Close the last partial day once, then fill any calendar days skipped between visits.
+  const cursor=ledger.through??(last && Number.isFinite(Date.parse(last))?iso(new Date(last)):today)
+  if(cursor<today && ledger.closed!==cursor)
+    return {date:cursor,parts:missing(cursor,days.get(cursor),true),kind:'close' as const}
+  const selectedParts=missing(selected,day)
+  if(selected<today && selectedParts.length && due(ledger.checked?.[selected]))
+    return {date:selected,parts:selectedParts,kind:'day' as const}
+  for(let i=1;i<=84;i++){
+    const date=shift(today,-i),d=days.get(date)
+    if(!ledger.checked?.[date] && (!d || (d.steps==null && d.rest==null && d.sleep==null && d.battery==null)))
+      return {date,parts:missing(date,d,true),kind:'day' as const}
+  }
+}
+export function hasTrack(a:Activity){
+  let found=0
+  for(const p of a.points??[])if(p.x!=null && p.y!=null && Math.abs(p.x)<=180 && Math.abs(p.y)<=90 && (p.x||p.y) && ++found>1)return true
+  return false
+}
+export function needsDetails(a:Activity,now:number) {
+  return !!a.garminId && a.detailState!=='done' && a.detailState!=='no-gps' && !hasTrack(a) &&
+    (!a.retryAt || a.retryAt<=now) && !a.fitSets?.length
+}
+export function nextDetail(acts:Activity[],selected:string|undefined,now:number) {
+  const active=selected && acts.find(a=>a.id===selected)
+  if(active && needsDetails(active,now))return active
+  return acts.find(a=>needsDetails(a,now))
+}

@@ -1,0 +1,76 @@
+/* The stadium is a single dark surface in both themes. */
+.scenery{--hero:#f4fbff;--aux:#c1d9e8;color:var(--hero);padding:26px 0 23px}
+.scenery h1{color:inherit;text-wrap:balance;overflow-wrap:anywhere}
+.scenery .dayPicker{font-variant-numeric:tabular-nums}
+.stadium{position:absolute;inset:0 -16px;z-index:-1;overflow:hidden;pointer-events:none;
+  background:#031124 url('/puls-track.webp') center / 100% 100% no-repeat}
+.stadium:before,.stadium:after{content:'';position:absolute;inset:0}
+.stadium:before{background:radial-gradient(ellipse at 50% 27%,#0b657347,transparent 58%),
+  radial-gradient(ellipse at 7% 40%,#4beaeb37,transparent 27%),radial-gradient(ellipse at 94% 46%,#277bff59,transparent 32%)}
+.stadium:after{background:linear-gradient(180deg,transparent 81%,#07111d32 91%,#041424b0 100%)}
+.stadium>svg{position:absolute;inset:0;width:100%;height:100%}
+.laneLight{color:#47ffdd}
+.laneLight.rightLight{color:#65baff}
+.laneLight path{stroke:currentColor;stroke-width:6;stroke-linecap:round;stroke-dasharray:13 100;stroke-dashoffset:14;opacity:.92}
+.dial{--start:#488dff;--mid:#35ebed;--end:#93ffac;position:relative;display:grid;place-items:center;
+  width:min(86%,329px);aspect-ratio:1;margin:7px auto 0;border-radius:50%;container-type:inline-size;outline-offset:3px}
+.dial[data-tone="middle"]{--start:#ff714c;--mid:#ffa645;--end:#fcf58d}
+.dial[data-tone="low"]{--start:#fc4694;--mid:#ff5e55;--end:#ffb16b}
+.dial[data-tone="empty"]{--start:#8cb5c7;--mid:#8cb5c7;--end:#8cb5c7}
+.dial:before{content:'';position:absolute;inset:4%;border-radius:50%;box-shadow:0 22px 28px -8px #000a,0 0 35px color-mix(in srgb,var(--mid) 22%,transparent)}
+.dialGlass{width:100%;height:100%;position:absolute;inset:0;overflow:visible}
+.litArc{transition:stroke-dashoffset .85s cubic-bezier(.15,.65,.25,1)}
+.litArc.aura{filter:blur(7px);opacity:.69}
+.dialNeedle,.energyEtching{transform-origin:0 0}
+.dialNeedle{transition:transform .85s cubic-bezier(.15,.65,.25,1)}
+.dialText{position:relative;z-index:1;display:grid;justify-items:center;gap:1.75cqw;color:white;line-height:1.14;font-weight:650;font-size:clamp(.89rem,5.5cqw,1.14rem)}
+.orbLabel{display:flex;align-items:center;gap:5px;color:#dcf4ff;letter-spacing:-.025em}
+.orbLabel svg{width:4cqw;height:5.2cqw;color:var(--end)}
+.dialText strong{font-weight:680;line-height:.96;font-size:clamp(3.2rem,30cqw,6.65rem);letter-spacing:-.07em;font-variant-numeric:tabular-nums;
+  padding-right:.07em;color:#fcffff;text-shadow:0 0 20px color-mix(in srgb,var(--mid) 20%,transparent)}
+.dialText strong small{letter-spacing:0;font-size:1.1rem;color:#c5e1f4}
+.orbCaption{font-weight:580;font-size:clamp(.845rem,5cqw,1.01rem);color:#bae0eb;font-variant-numeric:tabular-nums}
+.dial:not([data-tone="empty"]) .orbCaption{color:color-mix(in srgb,var(--end) 53%,white)}
+.morning .syncWrap{margin:12px auto 16px}
+.morning .syncStrip{padding-inline:13px;border-radius:12px}
+.menuItems.menuTools{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(min-width:801px){
+  .morning{border:1px solid var(--line);background:var(--panel);box-shadow:var(--shadow);justify-content:flex-start;padding-inline:16px}
+  .morning .syncWrap{max-width:none}
+  .morning .syncStrip{background:var(--inset)}
+  .scenery{flex:1;display:flex;flex-direction:column;justify-content:center}
+  .scenery .dayPicker{align-self:center}
+  .todaySide .section:first-child{margin-top:0}
+}
+@media(max-width:800px){
+  .scenery{padding:7px 0 18px}
+  .stadium{inset:0 calc(-1 * var(--side)) 0;border-radius:20px}
+  .homeHeader:not(:has(+ main > .alert,+ main > .pulsCloudLink)){
+    --hero:#f4fbff;background:#031124
+  }
+  .homeHeader:not(:has(+ main > .alert,+ main > .pulsCloudLink)) .logo svg{color:#6ff1c1}
+  .homeHeader:not(:has(+ main > .alert,+ main > .pulsCloudLink)) .themeToggle{color:#ecf6ff;background:#0d2339b8;border-color:#51627594}
+  .homeMain:not(:has(> .alert,> .pulsCloudLink)) .stadium{top:calc(-1 * var(--head));border-radius:0 0 25px 25px}
+  .homeMain:has(> .alert,> .pulsCloudLink) .stadium{inset:0}
+  .dial{width:clamp(223px,min(71vw,35svh),300px);margin-top:4px}
+  .morning .syncWrap{margin:12px auto 14px;max-width:none}
+  .menuItems.menuTools button{flex-direction:column;justify-content:center;gap:6px;min-height:74px}
+}
+@media(prefers-reduced-motion:no-preference){
+  .laneLight path{filter:drop-shadow(0 0 8px currentColor);animation:lap 6s cubic-bezier(.35,.03,.35,1) infinite}
+  .laneLight path+path{animation-delay:.38s;stroke-width:3}
+  .rightLight path{animation-delay:-2.2s}
+  .rightLight path+path{animation-delay:-1.9s}
+  .stadium:before{animation:floodlights 8s ease-in-out alternate infinite}
+  .energyEtching{animation:drift 20s linear infinite}
+  .powerBeat{animation:charge 2.8s ease-in-out alternate infinite}
+  .litArc{animation:energise 1.05s cubic-bezier(.15,.65,.25,1) both}
+  .dialNeedle{animation:measure 1.05s cubic-bezier(.15,.65,.25,1) both}
+  @keyframes lap{0%,15%{stroke-dashoffset:14;opacity:0}24%{opacity:1}59%,100%{stroke-dashoffset:-99;opacity:0}}
+  @keyframes floodlights{from{opacity:.42}to{opacity:1}}
+  @keyframes drift{to{transform:rotate(360deg)}}
+  @keyframes charge{from{opacity:.15}to{opacity:.68}}
+  @keyframes measure{from{transform:rotate(0)}}
+  @keyframes energise{from{stroke-dashoffset:100}}
+  body:has(dialog[open]) :is(.energyEtching,.powerBeat,.laneLight path),body:has(dialog[open]) .stadium:before{animation-play-state:paused}
+}

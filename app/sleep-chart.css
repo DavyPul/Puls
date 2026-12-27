@@ -1,0 +1,149 @@
+/* One selected night and the existing seven-night comparison. */
+.sleepView { align-items:start; font-variant-numeric:tabular-nums }
+@media (min-width:861px) {
+  .sleepView { grid-template-columns:minmax(0,1.56fr) minmax(340px,1fr); gap:clamp(20px,2.4vw,36px) }
+}
+.sleepNight { background:linear-gradient(150deg,color-mix(in srgb,var(--violet) 6%,var(--panel)),var(--panel) 54%) }
+.nightNav { display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:4px;margin-top:-8px }
+.nightNav button { min-height:44px;font-size:.9rem;font-weight:600;color:var(--green) }
+.nightNav button:first-child { text-align:left }
+.nightNav button:last-child { text-align:right }
+.nightNav .nightDate { display:flex;align-items:center;gap:7px;justify-content:center;color:var(--white);font-size:1.04rem;letter-spacing:-.02em }
+.nightNav button:not(:disabled):hover,.phaseList summary:hover { text-decoration:underline;text-underline-offset:4px }
+.nightFigures { display:grid;grid-template-columns:1.25fr 1fr 1fr;align-items:end;gap:12px;padding:17px 0 23px;border-bottom:1px solid var(--line) }
+.nightFigures>div { display:grid;gap:6px;min-width:0 }
+.nightFigures>div+div { border-left:1px solid var(--line);padding-left:clamp(12px,2vw,24px) }
+.nightFigures small { display:flex;gap:6px;align-items:center;color:var(--secondary);font-size:.92rem }
+.nightFigures svg { color:var(--violet) }
+.nightFigures>div:last-child svg { color:var(--orange) }
+.nightFigures b { font-size:clamp(1.37rem,2.3vw,1.8rem);letter-spacing:-.04em }
+.nightFigures>div:first-child b { font-size:clamp(1.8rem,3vw,2.3rem);line-height:1 }
+.phaseTitle { margin:20px 0 12px }
+.phaseTitle small { font-size:.875rem }
+.phaseChart { display:grid;grid-template-columns:auto minmax(0,1fr);gap:15px;margin-bottom:37px }
+.phaseLabels { display:grid;grid-template-rows:repeat(4,1fr);align-items:center;color:var(--label);font-size:.9rem;font-weight:540 }
+.phasePlot { container-type:inline-size;position:relative;cursor:crosshair;touch-action:pan-y pinch-zoom;user-select:none;min-width:0;outline-offset:5px;border-radius:4px }
+.phasePlot:focus-visible {outline:2px solid var(--green)}
+.phaseField { position:relative;height:clamp(168px,15vw,203px);overflow:hidden;pointer-events:none }
+.phaseField i,.phaseTicks span { position:absolute;display:block }
+.phaseLane { width:100%;height:1px;background:var(--line) }
+.phaseGrid { height:100%;border-left:1px dashed var(--grid) }
+.phaseGap { height:100%;background:repeating-linear-gradient(130deg,var(--grid),var(--grid) 2px,transparent 2px,transparent 6px) }
+.phaseBlock { height:13%;transform:translateY(-50%);min-width:2px;border-radius:5px;z-index:1;box-shadow:inset 0 1px 0 #ffffff35 }
+.phaseBlock.inspected { outline:2px solid var(--white);outline-offset:2px;z-index:2 }
+.phaseJoin { width:2px;transform:translateX(-1px);background:var(--muted);opacity:.58 }
+.phaseCursor { top:0;bottom:0;border-left:1px dashed var(--label) }
+.phaseTicks { position:absolute;left:0;right:0;top:calc(100% + 6px);color:var(--sub);font-size:.85rem }
+.phaseTicks span:not(:first-child) {transform:translateX(-50%)}
+.phaseTicks span:last-child {transform:translateX(-100%)}
+.phaseReadout { display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:5px 15px;min-height:44px;text-align:center;padding:9px 10px;
+  background:var(--soft);border-radius:11px;font-size:.93rem;color:var(--label) }
+.phaseReadout b,.phaseList b {color:var(--white)}
+.phaseNote { display:block;margin-top:8px }
+.wakeList { margin:20px 0 5px }
+.wakeList .row>span { font-size:.905rem;color:var(--secondary) }
+.wakeList>div+div { display:flex;flex-wrap:wrap;gap:8px;margin-top:12px }
+.wakeList button { border-radius:11px;border:1px solid var(--control-border);font-weight:620;min-height:43px;display:flex;align-items:center;gap:9px;padding:8px 13px;font-size:.94rem }
+.wakeList button span {color:var(--orange);font-size:.88rem}
+.wakeList button:is([aria-pressed='true'],:hover) { background:color-mix(in srgb,var(--orange) 10%,var(--panel));border-color:var(--orange) }
+.phaseList { margin:16px 0 -9px;border-top:1px solid var(--line) }
+.phaseList summary { cursor:pointer;min-height:44px;padding:13px 0 8px;color:var(--green);font-size:.93rem;font-weight:620 }
+.phaseList>button { display:grid;grid-template-columns:1.28fr 1fr auto;align-items:center;column-gap:5px;min-height:40px;padding:7px 0;font-size:.94rem;color:var(--label) }
+.phaseList>button+button { border-top:1px solid var(--line) }
+.nightTotals { padding-bottom:calc(var(--pad) - 7px) }
+.nightTotals .row { margin-bottom:11px }
+.nightTotal { width:100%;display:grid;grid-template-columns:4.2em minmax(0,1fr) 4.65em;align-items:center;gap:10px;text-align:left;min-height:44px;font-size:.97rem }
+.nightTotal b {text-align:right}
+.nightTotal:hover b { color:var(--green) }
+.nightRail { height:9px;border-radius:10px;background:var(--track) }
+.nightRail i { display:block;height:100%;border-radius:inherit }
+.nightMissing { display:grid;gap:12px;margin-top:20px }
+.nightMissing .row { justify-content:flex-start;gap:7px 18px }
+.nightMissing button {min-height:44px;font-size:.94rem}
+@media (min-width:861px) and (max-width:1020px), (max-width:530px) {
+  .nightFigures small svg {display:none}
+  .nightFigures {gap:7px;grid-template-columns:1.15fr 1fr 1fr}
+  .nightFigures small,.nightNav button {font-size:.875rem}
+  .nightFigures>div+div {padding-left:10px}
+  .nightFigures>div:first-child b {font-size:clamp(1.35rem,6.65vw,1.72rem)}
+  .nightNav .nightDate {font-size:.96rem;gap:5px}
+  .phaseChart {gap:10px}
+  .phaseReadout {gap:4px 9px;font-size:.875rem}
+  .wakeList button {flex:1 1 43%;justify-content:center}
+  .phaseList>button {font-size:.86rem}
+}
+@media (max-width:390px) {
+  .sleepNight { padding:14px 12px }
+  .nightNav .nightDate svg { display:none }
+  .nightFigures>div+div {padding-left:6px}
+  .nightFigures {gap:4px}
+  .nightFigures small {font-size:.84rem}
+  .phaseLabels {font-size:.84rem}
+  .phaseTicks {font-size:.78rem}
+  .phaseChart {gap:7px}
+  .phaseTitle {gap:4px 8px}
+  .phaseTitle small {font-size:.8rem}
+  .phaseList>button {grid-template-columns:1.4fr 1fr auto}
+}
+.nightTotals .sleepImport {min-height:44px;font-size:.925rem;margin-top:3px}
+
+@container (max-width: 29rem) { .phasePlot .edgeTight {display:none} }
+@container (max-width: 17.5rem) { .phasePlot .edgeNear {display:none} }
+@media (max-width:350px) {
+  .nightNav {grid-template-columns:auto 1fr auto}
+  .nightNav .nightDate {font-size:.875rem}
+  .phaseReadout {padding-inline:6px}
+}
+
+/* Interactive sleep stages and seven nights on one local time axis. */
+.phaseZoom{gap:7px;margin:0 0 15px}
+.phaseZoom .seg,.rhythmTop .seg{flex:0 1 auto;width:auto}
+.phaseZoom .seg button,.rhythmTop .seg button{padding:7px 12px;font-size:.875rem;min-height:34px}
+.phaseLabels button{height:100%;text-align:left;font-weight:650;font-size:.9rem}
+.phaseLabels button:hover:not(:disabled){text-decoration:underline}
+.phaseField{height:clamp(195px,19vw,252px);border-radius:8px}
+.phaseLane{transform:translateY(-50%);height:17%;background:color-mix(in srgb,var(--sub) 5%,transparent);border-radius:6px}
+.phaseBlock{height:12%;border-radius:4px}
+.phaseControls{display:grid;grid-template-columns:42px minmax(0,1fr) 42px;align-items:center;gap:7px}
+.phaseControls .iconbtn{width:42px;height:42px}
+.phaseReadout{min-height:60px;display:grid;gap:0;justify-items:center;line-height:1.35}
+.phaseReadout>span{font-variant-numeric:tabular-nums}
+.phaseList>button{width:100%;text-align:left;min-height:44px}
+.phaseList>button[aria-pressed=true]{background:var(--soft)}
+.wakeList button{flex-wrap:wrap;justify-content:center}
+.phaseSummary{display:grid;border-top:1px solid var(--line);margin-top:5px;padding-top:16px;gap:7px}
+.phaseSummary b{color:var(--orange);font-weight:620;font-size:.95rem}
+.phaseSummary p{font-size:.91rem;line-height:1.48}
+.nightTotal.withShare{grid-template-columns:4em minmax(0,1fr) 4.65em 2.85em}
+.nightTotal.withShare small{font-size:.88rem;text-align:right}
+.rhythm{--week-day:48px;--week-total:61px;min-width:0}
+.rhythmTop{margin-top:9px;gap:8px}
+.rhythmAxis{margin:11px var(--week-total) 0 var(--week-day);position:relative;height:21px;color:var(--sub);font-size:.8rem;white-space:nowrap}
+.rhythmAxis>span{position:absolute;transform:translateX(-50%)}
+.rhythmAxis>span:first-child{transform:none}
+.rhythmAxis>span:last-child{transform:translateX(-100%)}
+.rhythmRow{display:grid;align-items:center;grid-template-columns:var(--week-day) minmax(0,1fr) var(--week-total);width:100%;text-align:left;font-size:.87rem;font-variant-numeric:tabular-nums;letter-spacing:-.02em;color:var(--label)}
+.rhythmRow>span:last-child{text-align:right;font-size:.85rem;white-space:nowrap}
+.rhythmRow>span:first-child::first-letter{text-transform:uppercase}
+.rhythmRow[aria-current],.rhythmRow:hover{color:var(--mint);font-weight:650}
+.rhythmRow[aria-current] .rhythmTrack,.rhythmRow:hover .rhythmTrack{background:var(--accent-soft);border-radius:5px}
+.rhythmTrack{display:block;position:relative;height:40px}
+.rhythmGrid{position:absolute;inset-block:0;border-left:1px dashed var(--grid)}
+.rhythmWindow{display:flex;position:absolute;top:11px;height:18px;border-radius:5px;overflow:hidden;background:var(--muted)}
+.rhythmWindow i{display:block;height:100%}
+.rhythmWindow .unread{background:repeating-linear-gradient(130deg,var(--grid),var(--grid) 2px,transparent 2px,transparent 5px)}
+.rhythmKey{display:flex;flex-wrap:wrap;gap:6px 13px;font-size:.85rem;color:var(--label);margin:10px 0}
+.rhythmKey span{display:inline-flex;gap:5px;align-items:center}
+.rhythmKey i{height:9px;width:9px;border-radius:50%}
+.rhythm>small{font-size:.84rem;line-height:1.4;display:block;margin-top:8px}
+.nightMissing .rhythmRow{font-size:.9rem}
+.nightMissing .rhythmTop{justify-content:space-between}
+@media(max-width:450px){
+  .phaseZoom{justify-content:center}
+  .phaseZoom small{display:none}
+  .phaseControls{gap:4px}
+  .phaseReadout{padding-inline:3px}
+  .phaseList>button{font-size:.835rem}
+  .nightTotal.withShare{gap:5px;font-size:.91rem}
+  .wakeList button{flex:1 1 170px}
+}

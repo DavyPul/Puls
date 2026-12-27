@@ -1,0 +1,101 @@
+import {z} from 'zod'
+import {keys, sports, sites, habitKeys} from './core'
+import {validDate} from './garmin'
+import {readTime} from './health'
+import {maxNightMs, maxSegments, sleepStages, validInstant} from './sleep-timeline'
+const n = z.number().finite().optional()
+const charge=z.object({percent:z.number().int().min(0).max(100),at:z.number().finite().positive(),source:z.enum(['FIT','Garmin','Bluetooth'])}).strict().optional()
+const samp = z.object({pauseUntil:z.number().min(0).optional(),gap:z.boolean().optional(), sec: z.number().min(0), x: n, y: n, hr: n, alt: n, speed: n, rpm: n, power: n })
+const date = z.string().refine(validDate)
+const rating = z.number().int().min(1).max(10)
+const minute = z.number().int().min(0).max(1439).optional()
+const lifts = z.array(z.object({
+  name: z.string().min(1).max(90),
+  kg: z.number().min(0).max(5000).optional(),
+  reps: z.number().int().nonnegative().max(100000).optional(),
+})).max(2000).optional()
+const instant = z.number().refine(validInstant)
+const sleepTimeline = z.object({
+  source: z.enum(['fit','garmin']),
+  offsetMinutes:z.number().int().min(-720).max(840).optional(),
+  partialStart:z.boolean().optional(),
+  segments:z.array(z.object({
+    start:instant, end:instant, stage:z.enum([...sleepStages,'unknown'])
+  }).strict()).min(1).max(maxSegments).refine(list =>
+    list.length > 0 && list.at(-1)!.end - list[0].start <= maxNightMs &&
+    list.some(p=>p.stage!=='unknown') &&
+    list.every((p,i)=>p.start < p.end && (!i || list[i-1].end === p.start)))
+}).strict()
+export const backupSchema = z.object({
+  days: z.array(
+    z.object({
+      date,
+      hrvReadings:z.array(z.object({at:instant,value:z.number().min(1).max(600)}).strict()).max(600).optional(),
+      scale:z.object({weightKg:z.number().positive().max(600),heightCm:z.number().min(50).max(260).optional(),bodyWater:z.number().positive().max(100).optional(),muscleKg:z.number().positive().max(600).optional(),boneKg:z.number().positive().max(100).optional(),fatPercent:z.number().positive().max(100).optional(),bmi:n}).strict().optional(),
+      batteryAt:n,cirqa:charge,
+      sleepStart: minute, sleepEnd: minute, goalWake: minute,
+      sleepTimeline:sleepTimeline.optional(),
+      awakeCount:z.number().int().min(0).max(1440).optional(),
+      habits: z.record(z.enum(habitKeys),z.boolean()).optional(),
+      fitnessAge:z.number().min(1).max(130).optional(),
+      ageGoal:z.number().min(1).max(130).optional(),
+      recordedAge:z.number().min(1).max(130).optional(),
+
+      readiness:z.number().min(0).max(100).optional(),
+      sleepNeed:z.number().min(1).max(1440).optional(),
+      napMinutes:z.number().min(0).max(1440).optional(),
+      loggedNap:z.number().int().min(0).max(1440).optional(),
+      stressCurve:z.array(z.number().min(0).max(100).nullable()).max(144).optional(),
+      stressHigh:z.number().min(0).max(1440).optional(),
+      tempManual: z.boolean().optional(),
+      journal: z.object({rested:z.number().int().min(1).max(5).optional(),
+        caffeine:z.boolean().optional(), note:z.string().max(500).optional()}).optional(),
+      thermometer: z.object({celsius:z.number().min(20).max(50), site:z.enum(sites),
+        time:z.string().refine(v => readTime(v) != null)}).optional(),
+      wakeBattery: n,
+      peakBattery: n,
+      lowBattery: n,
+      feeling: z
+        .object({ energy: rating, strength: rating, legs: rating, drive: rating, note: z.string().max(800) })
+        .optional(),
+      pulse: z.array(z.number().nullable()).max(144).optional(),
+      energy: z.array(z.number().nullable()).max(144).optional(),
+      ...Object.fromEntries(keys.map((k) => [k, n])),
+    }),
+  ),
+  acts: z.array(
+    z.object({
+      date,
+      clock: z.string().regex(/^\d\d:\d\d/),
+      id: z.string().max(180),
+      name: z.string().max(180),
+      sec: z.number().nonnegative(),
+      discipline: z.string().max(100).optional(),
+      sets: n, reps: n, lifts, fitSets:lifts,
+      load: n, rpe: z.number().int().min(0).max(10).optional(), muscleRpe: z.number().int().min(0).max(10).optional(),
+      aerobic: n,
+      anaerobic: n,
+      batteryChange: n,
+      parentId: z.string().regex(/^\d+$/).optional(),
+      sport: z.enum(sports),
+      garminId: z.string().regex(/^\d+$/).optional(),
+      detailState:z.enum(['done','no-gps','unavailable','failed']).optional(),
+      retryAt:n, recorded:z.boolean().optional(),cirqa:charge,
+      hrLimits:z.array(z.number().min(1).max(260)).length(4).optional(),
+      startMs:n,
+      weather:z.object({temp:n,wind:n,direction:n,condition:z.string().max(80).optional()}).strict().optional(),
+      points: z.array(samp).max(3000).optional(),
+      zones: z.array(z.number().nonnegative()).max(5).optional(),
+      km: n,
+      climb: n,
+      hr: n,
+      maxHr: n,
+      power: n,
+      np: n,
+      rpm: n,
+      cal: n,
+      favorite: z.boolean().optional(),
+      note: z.string().max(1500).optional(),
+    }),
+  ),
+})
