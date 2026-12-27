@@ -1,23 +1,125 @@
-# Puls · Garmin Connect dashboard for CIRQA and Garmin watches
+# Puls · Your Garmin dashboard in ChatGPT Sites
 
-**Puls** is a personal training and recovery journal. Pick a date to see how you slept, what you trained and how your measurements compare with your recent history. Replay a ride, review a strength session or record a weigh-in. You can try it without a Garmin account.
+Turn your Garmin Connect data into a private training and recovery journal. Review last night's sleep, replay a ride, record a weigh-in or compare your current training with the past few weeks. Puls works with data from Garmin CIRQA, Garmin watches and compatible activity files.
 
-[Local setup](#run-locally) · [ChatGPT Sites](#run-a-private-copy-in-chatgpt-sites) · [Garmin setup](#connect-your-own-garmin) · [User guide](#using-puls) · [Calculations](#how-puls-interprets-your-data) · [Privacy](#privacy-and-backups) · [Development](#development-and-tests) · [Contributing](CONTRIBUTING.md)
+**Install Puls once through ChatGPT Sites.** ChatGPT builds and hosts your personal copy. After setup, open the private Site from your browser or phone. You can close the original conversation. You do not need a terminal, a server of your own or an OpenAI API key.
 
-![Puls landscape with a runner checking a watch at sunrise](public/morning-watch.webp)
+[Install with ChatGPT](#install-with-chatgpt) · [Open Puls on your phone](#open-puls-on-your-phone) · [Connect Garmin](#connect-your-own-garmin) · [User guide](#using-puls) · [Privacy](#privacy-and-backups) · [Technical diagrams](#technical-architecture) · [Troubleshooting](#troubleshooting)
 
-**One person per installation.** Anyone can download the source for personal, non-commercial use. Each person runs a separate private copy with their own browser storage, Garmin connection and optional database. Never publish a working instance containing health data. See the [license](LICENSE).
+![A runner checking a watch at sunrise](public/morning-watch.webp)
 
-## Choose a starting point
+**One person per installation.** Share the source with friends so they can create independent copies. Keep your own Site and its data private. [Personal, non-commercial use only](LICENSE).
 
-| What you want to do | What you need | First step |
-| --- | --- | --- |
-| Explore using fictional workouts and sleep | Node.js and a browser | Start locally, then enable demo mode in your profile |
-| Use your watch without an API key | A compatible export | Import a small FIT, TCX, GPX, CSV, JSON or ZIP file |
-| Review Garmin Connect data regularly | Your own Personal API key and a private running instance | Sync your device with Connect, then link it inside Puls |
-| Open the dashboard on your phone | A private HTTPS deployment | Create your own Site and add its URL to your home screen |
-| Keep two browsers in sync | One private Site with a fresh D1 database and two server settings | Enable online storage separately in each browser |
-| Improve the app | A fork and synthetic inputs | Read [CONTRIBUTING.md](CONTRIBUTING.md) and run the test suite |
+## Install with ChatGPT
+
+Start on **ChatGPT web or desktop** with an account that can create a private, server-backed [ChatGPT Site](https://help.openai.com/en/articles/20001339-creating-and-using-chatgpt-sites). Site availability and usage limits depend on your account and workspace. For personal health data, use a personal account where possible. Workspace administrators may have access to Sites in a managed workspace.
+
+### 1. Give ChatGPT the source code
+
+1. On this GitHub page, open **Code → Download ZIP**. Keep the ZIP intact. It contains the application source, tests and database structure.
+2. Open a new conversation in [ChatGPT](https://chatgpt.com/). If you see separate **Chat** and **Work** tabs, choose **Work**.
+3. Attach the source ZIP. If your connected GitHub app can read this repository, you can instead select the repository and specify the `main` branch in your message.
+
+**Keep personal information out of the installation chat.** Only provide the project source. Save your Garmin key, activity files and health backups for the connection and import screens inside your private app.
+
+### 2. Copy this installation prompt into ChatGPT
+
+Use this prompt for a **first installation only**. If you already have a working Puls Site, use the [update prompt](#update-an-existing-installation).
+
+```text
+@Sites Please install Puls as a new private ChatGPT Site for my personal use.
+
+Use the attached GitHub source ZIP or the repository and branch I selected.
+Locate the project root containing package.json, app/ and worker/.
+Use the actual application, including its server routes and database migrations.
+Keep the existing interface, languages and functionality.
+
+Create a new Site with a unique project identity, owner-only access and
+ChatGPT sign-in. Keep the repository and my other Sites unchanged.
+Use a fresh D1 database bound as DB. Apply the existing Drizzle migrations
+in filename order. Never reuse, reset or delete an existing database.
+
+Set PULS_OWNER to my verified Site owner email in the private server
+configuration. If the owner cannot be verified, ask me how to confirm it.
+Generate a fresh 32-byte random value, encode it as Base64 and store it as
+the server secret PULS_SEAL. Never display secret values or commit them.
+If protected configuration is unavailable, stop and explain what is missing.
+
+Install the locked dependencies including development and optional packages.
+Run the type check, tests, production build and compiled Worker tests.
+Check that all five Puls tables contain zero rows before activation.
+Leave demo mode, Garmin and online synchronization off.
+
+Deploy privately only after the checks pass. Give me the private Site link,
+the test results, the five row counts and a short first-use checklist.
+Tell me which access checks I still need to perform in my own browser.
+Do not ask for my Garmin key or personal health files in this conversation.
+```
+
+Creating the Site involves building the application, configuring private settings and deploying it. A response containing only a design, a static preview or a code sample leaves the installation incomplete. Ask ChatGPT to continue with the same project if a step is missing.
+
+### 3. Check your private installation
+
+Before importing personal records, check these items.
+
+| Check | Expected result |
+| --- | --- |
+| Site access | Open **Share** and confirm only you have access. Leave public and workspace-wide sharing off. |
+| Owner session | Open the deployed link while signed in to the account that created the Site. Puls opens with the profile label **Athlete**. |
+| Signed-out session | Open the link in a private window where you are signed out. You should see a sign-in or access screen. If you see a dashboard, stop and correct access first. |
+| Fresh database | The installation report shows zero rows in each of the five application tables. The [database section](#database-and-encryption) lists their names. |
+| First screen | No activities, measurements or linked Garmin account. You can explore the demo without connecting a device. |
+
+Puls starts in Dutch. Select your initial in the upper-right corner, then **Mijn profiel → Taal → English**. French, German and Dutch are also available. The app reloads and remembers the language in this browser.
+
+Under **My profile**, choose **View demo data** to try a fictional week, a sleep chart and a GPS replay. Turn off the demo when you finish. Demo records are generated in memory and kept separate from your personal records.
+
+### 4. Choose how to add your records
+
+| I want to… | What to do in the private Site |
+| --- | --- |
+| Start with a Garmin CIRQA or watch | Sync the device with Garmin Connect, then [connect your account](#connect-your-own-garmin). |
+| Try a single exported workout | Choose **Connect → Backup and files** and [import a file](#import-files-without-connecting). |
+| Record a weight measurement | Select **Weigh-in** on Today, enter your weight and save. |
+| See the same history on two devices | Follow [Use two devices](#use-two-devices) after adding your first personal records. |
+
+## Open Puls on your phone
+
+1. Open the **deployed private link** in your phone's browser. Sign in with the ChatGPT account that owns the Site.
+2. In [Chrome on Android](https://support.google.com/chrome/answer/9658361?hl=en&co=GENIE.Platform%3DAndroid), open the browser menu and choose **Add to Home screen** or **Install app** if offered. On [iPhone](https://support.apple.com/guide/iphone/bookmark-a-website-iph42ab2f3a7/ios), use Safari's **Share → Add to Home Screen** option when available.
+3. Launch Puls from that icon. Keep the private link bookmarked as well. If the session expires, sign in again with the same account.
+
+For daily use, open the existing Site. You can also find it under **Sites** in ChatGPT when that section is available. You only need the installation conversation again to change or update the app. The home-screen icon opens the hosted website. Garmin requests and online storage require connectivity.
+
+### Use two devices
+
+Your private Site can be opened on a phone and a computer. Each browser maintains its own history until you enable online storage. Signing in alone does not copy the history from one browser to another.
+
+1. Start on the device that already has the records you want. Make a [backup](#back-up-and-restore).
+2. Open your initial → **Storage** (`Opslag`). Check the record counts, read the consent text and select **Enable online storage**. Wait for the upload to finish.
+3. On the other device, open the **same Site URL** with the same account. Open Storage, review the online counts and connect this device. If a conflict appears, compare both versions before choosing.
+4. Check a known activity and a day of measurements. The remembered Garmin key stays in the original browser. Connect Garmin separately on the second device if you want to fetch directly from Garmin there too.
+
+## Update an existing installation
+
+Download a backup first. Return to the Site's original conversation or select the existing Site for editing in ChatGPT. Attach the updated source ZIP or select the desired GitHub revision. Changes to the repository do not automatically update your private installation.
+
+```text
+@Sites Update my existing Puls Site using the supplied source.
+Identify the current Site before making any change. Keep the same Site,
+URL, private audience, owner, DB binding, records and PULS_SEAL.
+Preserve existing browser storage names, backup compatibility and settings.
+Do not create a replacement Site or start from an empty database.
+Compare the migrations with the installed version. Apply only pending,
+non-destructive migrations. Stop and explain any risk of data loss first.
+Run the checks and build. Show me the private preview and a summary of
+changes before deploying the update to the existing private Site.
+Do not include personal data or secret values in your reply.
+```
+
+After reviewing the preview, ask ChatGPT to deploy the update privately. Open your usual link and check that your history, language and profile are still available. The empty-table check applies only to first installation.
+
+## Connect your own Garmin
 
 ### Device support
 
@@ -25,81 +127,11 @@ Puls reads **Garmin Connect data and exported files**. A Garmin CIRQA band, a Ga
 
 The device, firmware, recording profile, sensors, Connect account and export determine which fields exist. A route requires coordinates. Cycling power requires recorded power. Sleep stages require intervals. Missing measurements can leave cards blank. Puls does not record workouts, pair over Bluetooth, replace Garmin Connect or stream live heart rate directly from a watch. It makes no changes to your Garmin account.
 
-## Run locally
-
-### 1. Install the tools
-
-Use [Node.js 24](https://nodejs.org/) with npm, Git and a current browser. The package declares Node 22.13 or later. Node 24 is the recommended and tested setup. On Windows, PowerShell works for the commands below. WSL2 with a Linux checkout is another option. Install dependencies in the operating system where you run the app because the build uses native binaries.
-
-### 2. Start the development server
-
-Copy the HTTPS URL from **Code** on this repository. Replace the placeholder on the first line. If you downloaded a ZIP, extract it, open the folder containing package.json in a terminal and start with the third command.
-
-```sh
-git clone <repository-https-url> Puls
-cd Puls
-npm ci --include=dev --include=optional
-npm run dev -- --host 127.0.0.1
-```
-
-Open [the local dashboard](http://127.0.0.1:5173/). The first request can take a while because Vite prepares the app. Keep the terminal open. Stop with Ctrl+C and restart with the last command. No Garmin credentials, database service or OpenAI API key are needed for the dashboard, demo, manual entries or file imports.
-
-Use the same address each time. A different hostname, port, browser profile or private browsing session has separate storage. Browsing on a phone at 127.0.0.1 points to the phone itself. Use a private deployment for mobile access.
-
-### 3. Check that you have a fresh copy
-
-The first screen starts without workouts, measurements, a remembered Garmin key or a connected cloud account. The profile uses the editable label **Athlete** and example goals. Dutch is the initial interface language.
-
-1. Select the initial at the top right, then **Mijn profiel → Taal → English**. German and French are also available. The app reloads and saves the choice in this browser.
-2. Open the same profile menu and choose **Demodata bekijken** in Dutch, or the corresponding demo button in your language. Explore a workout and a night of sleep.
-3. Disable demo mode to return to your own records. Sample data is generated in memory. A real import or saved weigh-in can also switch you back to your personal view.
-4. Set your weekly targets and sleep goal. Choose light or dark mode from the overview. Many chart periods, tabs and units are remembered locally.
-
-### 4. Optional local sign-in for API requests
-
-The portable development server includes a **mock sign-in** for loopback testing. While the dev server is running, open [the local sign-in route](http://127.0.0.1:5173/signin-with-chatgpt?return_to=/) in the same browser and hostname. It sets a local test cookie and returns to Puls. You can also use [local sign-out](http://127.0.0.1:5173/signout-with-chatgpt?return_to=/). No real ChatGPT identity is verified by this mock.
-
-Keep this server bound to loopback. Never port-forward it, put it behind a public tunnel or treat the mock as access control. Use invented data during development. For normal local use, leave cloud storage disabled. The automated tests exercise the storage protocol without requiring a personal database.
-
-## Run a private copy in ChatGPT Sites
-
-This route requires access to [ChatGPT Sites](https://help.openai.com/en/articles/20001339-creating-and-using-chatgpt-sites) and a workspace that allows a server-backed Site, private access, secrets and a database. Start on ChatGPT web or desktop. A conversation by itself does not run a persistent server. Availability and controls vary by account.
-
-1. Download a clean source ZIP from GitHub using **Code → Download ZIP**. Alternatively, grant ChatGPT read access to your fork. Start a **new** Site. Keep the source separate from any previously deployed personal project.
-2. Attach the source or identify the repository and branch. Use the prompt below. Review the proposed hosting configuration before you enter any personal data.
-3. Configure a new owner-only Site with managed sign-in. Keep the generated project identifier in the private Site checkout. The repository ships only a generic binding declaration in `.openai/hosting.json`.
-4. Set the server-side values described below using the host's protected configuration. Do not enter credentials in a chat, a pull request, a tracked file or a client-side environment variable. If secure configuration is unavailable, use the local option.
-5. Apply the two migrations in filename order to a **new** database. Verify the five application tables are empty before enabling sync. If the deployment process applies migrations, check its result before attempting to apply them again.
-6. Build and publish privately. Confirm the owner can open the dashboard and a signed-out browser cannot see any personal screen. Check the audience after every deployment. Use fictional data for the first check.
-7. Open the private link on your phone. Use the browser's **Add to Home Screen** or installation option if available. A shortcut launches the website. Server requests still need connectivity.
-
-### Prompt for a new installation
-
-> Create a new, owner-only ChatGPT Site called Puls from the attached source. Preserve the existing React UI, Vinext server routes, Worker and Drizzle migrations. Give it its own project identity and a new D1 binding named DB. Do not reuse another project's identity, storage, secrets or history. Use authenticated Site access. Explain how I can configure PULS_OWNER and PULS_SEAL privately without exposing them in this chat. Run npm ci with development and optional dependencies, type-check, test and build. Apply the schema to the new database and report only the five table counts before activation. Stop if the target is not new and empty. Check that signed-out visitors cannot open the dashboard. Keep the deployment private. Do not connect Garmin, add sample records or push deployment changes back to GitHub.
-
-### Server configuration
-
-| Name | Location | Meaning |
-| --- | --- | --- |
-| `DB` | D1 binding | An isolated database for one installation. The placeholder in vite.config.ts is for local tooling. |
-| `PULS_OWNER` | Private server setting | The email asserted by the authenticated host for the owner. The production dashboard needs this even if cloud sync is off. |
-| `PULS_SEAL` | Private server secret | A new Base64 encoding of 32 random bytes for the encrypted storage records. Retain the same value across upgrades. |
-
-Prefer the host's secret generator if it supports the required format. Otherwise run this **only on your own trusted computer**, outside screen sharing and recorded terminals. Store the result in a password manager and transfer it directly to the private secret field.
-
-```sh
-node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"
-```
-
-A different key cannot read older encrypted records. Back up your records before changing hosting or storage settings. The Garmin Personal API key belongs in the app's connection form only. It is separate from both Site settings.
-
-A generic web server or GitHub Pages cannot supply this deployment model. Production requires a trustworthy gateway that authenticates visitors and strips untrusted identity headers before supplying the verified identity. Never expose the raw Worker to the internet with client-controlled identity headers.
-
-## Connect your own Garmin
+### Link Garmin inside Puls
 
 1. Sync your band, watch or cycling computer with Garmin Connect. Check that the workout or night appears there first.
 2. Read the [Garmin Personal API FAQ](https://developer.garmin.com/gc-developer-program/personal/personal-faq/). On Garmin Connect Web, open the personal API key settings, choose **Create Key**, review the terms and select an expiry. Garmin displays the new value once.
-3. In your private Puls instance, open the initial menu and select **Koppelen** or **Garmin**. Paste your own key in the masked field. Never use your Garmin password here.
+3. In your private Puls instance, open the initial menu and select **Connect** (Koppelen) or **Garmin**. Paste your own key in the masked field. Never use your Garmin password here.
 4. Leave the remember option off on a shared device. Choose the import range. Start small when checking a new setup. Review the date and number of records after the request finishes.
 5. For a full import, let the foreground app work through the activity history. If interrupted, use the resume option under Activities. Older daily wellness summaries have a separate date-based flow.
 
@@ -114,7 +146,7 @@ The link in the form opens Garmin's generic account settings. It contains no per
 
 ### Import files without connecting
 
-Open **Koppelen → Back-up en bestanden**. Select a file, inspect the preview counts and confirm. Start with one activity, then check its date, distance and units before importing a large archive.
+Open **Connect → Backup and files** (Dutch: **Koppelen → Back-up en bestanden**). Select a file, inspect the preview counts and confirm. Start with one activity, then check its date, distance and units before importing a large archive.
 
 | Format | Useful for | Important detail |
 | --- | --- | --- |
@@ -235,19 +267,106 @@ Sharing requires an active online copy. Choose which fields to include for an ac
 
 ## Technical architecture
 
-Puls uses TypeScript, React 19, Vinext with Vite, Tailwind CSS, a Cloudflare-compatible Worker, Zod, Drizzle, SQLite-compatible D1, the Garmin FIT SDK, fflate and Leaflet. The lockfile records the precise dependency versions. The app uses Next-compatible route conventions. Use the package scripts to start the intended runtime.
+Puls runs as a private ChatGPT Site. The setup conversation builds and deploys a version of the project. During normal use, the browser talks to that deployed version. The Garmin requests and database operations below go through the application's server routes. The charts and calculations run in the browser.
+
+### 1. Components and data boundaries
 
 ```mermaid
 flowchart TD
-  W["Band, watch or bike computer"] --> G["Garmin Connect"]
-  G -->|Requested data| A["Garmin route"]
-  A -->|Normalized records| U["Puls in your browser"]
-  F["Local files and manual entries"] --> U
-  U <--> I["IndexedDB"]
-  U <-->|Optional sync| C["Cloud route"]
-  C <-->|Encrypted content| D["Private D1 database"]
-  U -->|Selected area or date| M["Map and weather services"]
+  Owner["Owner"] --> Gate["ChatGPT Sites sign-in"]
+  Gate --> Page["Server-side owner check"]
+  Page -->|Allowed| UI["Puls dashboard"]
+  Page -->|Denied| Stop["Access screen"]
+  Files["Files and manual entries"] --> UI
+  UI <--> Local["Browser storage"]
+  UI -->|Refresh| GarminRoute["Garmin route"]
+  GarminRoute <--> Connect["Garmin Connect"]
+  UI <-->|Optional sync| Cloud["Cloud route"]
+  Cloud <--> DB["Private D1 database"]
+  UI -->|Map area| Tiles["OpenStreetMap"]
+  UI -->|Approximate location and dates| Weather["Open-Meteo"]
 ```
+
+The browser renders the React 19 interface and processes imported files. Vinext and Vite build the TypeScript application and its server routes for a Cloudflare-compatible Worker. The Garmin FIT SDK and fflate decode workout files and ZIP archives. Leaflet renders maps. Zod validates record shapes, and Drizzle describes the D1 schema.
+
+The three server settings below belong to the private Site. ChatGPT configures them during installation. A contributor reviewing the repository should see only generic binding names and application code.
+
+| Setting | Purpose | What must survive an upgrade |
+| --- | --- | --- |
+| `DB` | D1 binding to this installation's database | The existing database and its records |
+| `PULS_OWNER` | Verified email of the owner used when opening the production dashboard | The same owner identity |
+| `PULS_SEAL` | Server secret containing 32 random bytes encoded as Base64 | The exact same secret, so existing encrypted records stay readable |
+
+The hosted gateway must supply trustworthy identity headers. The owner check uses the verified email when available. For an ID-only session, it checks the Site-specific user ID against an existing account binding. The production dashboard checks access before opening the browser's cached health records. See [page.tsx](app/page.tsx) and [cloud-server.ts](app/cloud-server.ts).
+
+### 2. A Garmin refresh
+
+```mermaid
+sequenceDiagram
+    participant App as Puls browser
+    participant API as Site Garmin route
+    participant GC as Garmin Connect
+    participant Store as IndexedDB
+    App->>API: Send key and requested date range
+    API->>API: Validate origin, visitor and input
+    alt Request accepted
+        API->>GC: Exchange personal key
+        GC-->>API: Short-lived access token
+        API->>GC: Request selected records
+        GC-->>API: Available measurements and activities
+        API-->>App: Normalized data and warnings
+        App->>App: Merge records and preserve manual entries
+        App->>Store: Save updated personal history
+    else Request rejected
+        API-->>App: Return an error without contacting Garmin
+    end
+```
+
+This diagram covers a summary request. An activity file request follows a separate response path so the browser can decode the original FIT data. If Garmin rejects an exchange, the route stops before requesting records. Puls handles the Garmin connection separately from optional online storage. A user can sync with Garmin and keep their history in one browser.
+
+### 3. From measurements to charts
+
+```mermaid
+flowchart TD
+  API["Garmin response"] --> Parse["Normalize measurements"]
+  File["FIT, GPX, TCX, CSV or JSON"] --> Import["Decode supported entries"]
+  Import --> Merge["Merge by day or activity"]
+  Parse --> Merge
+  Edit["Diary or scale entry"] --> Merge
+  Merge --> Days["Daily records"]
+  Merge --> Acts["Activities and samples"]
+  Days --> Sleep["Sleep intervals and gaps"]
+  Days --> Signals["Baseline comparisons"]
+  Acts --> Load["Training load curves"]
+  Acts --> Replay["GPS and sensor replay"]
+  Signals --> Review["Weekly review"]
+  Load --> Review
+```
+
+For example, saving a weigh-in creates a manual entry for a date. A later Garmin refresh can add resting heart rate to that same day without overwriting the manual weight. Similarly, a summary can update sleep totals without inventing stage transitions. See [How Puls interprets your data](#how-puls-interprets-your-data) for the calculation rules.
+
+### 4. Synchronization between browsers
+
+```mermaid
+flowchart TD
+  Start["Connect or refresh storage"] --> Status["Read generation and revision"]
+  Status --> Check{"Existing checkpoint valid?"}
+  Check -->|Replaced or removed| Stop["Stop and review the connection"]
+  Check -->|Valid or first connection| Read["Read changed records in pages"]
+  Read --> Compare["Compare browser, checkpoint and server"]
+  Compare --> Clash{"Overlapping edits?"}
+  Clash -->|Yes| Choose["Owner chooses a version"]
+  Clash -->|No| Write["Send pending changes in batches"]
+  Choose --> Write
+  Write --> Match{"Revision still current?"}
+  Match -->|No| Retry["Refresh before retrying"]
+  Retry --> Status
+  Match -->|Yes| Save["Verify counts and save a checkpoint"]
+```
+
+Activation requires explicit consent. On the first connection, an empty database can acquire its owner record. Later exchanges compare a generation identifier and a revision number. If another device has already written changes, Puls asks for a fresh comparison. A browser with no changes and a matching revision can skip the transfer entirely.
+
+### Source guide
 
 | Area | Source | Responsibility |
 | --- | --- | --- |
@@ -268,6 +387,8 @@ Both API routes receive same-origin JSON POST requests. The browser sends an ope
 - `/api/garmin` uses `X-Cadans: sync`. The request chooses daily summaries, a selected night, VO₂max history, delta parts, an archive cursor or a numeric activity file ID. Identity and input checks precede the request to Garmin. Server diagnostics report the stage and status. Never include a key in a URL.
 - `/api/cloud` uses `X-Puls: database`. Operations include status, activation, reading, writing, managing a track and confirmed removal. The separate viewer flow requires an authenticated visitor and a valid current link. The server projects permitted fields, including individual samples.
 - Identifiers such as `cadans`, `X-Cadans` and the IndexedDB name are retained for compatibility. Renaming them can strand backups or local state.
+
+### Database and encryption
 
 Each database starts with the following empty tables. Schema snapshots and the migration journal are development metadata.
 
@@ -291,9 +412,28 @@ UNION ALL SELECT 'puls_preferences', COUNT(*) FROM puls_preferences
 UNION ALL SELECT 'puls_tracks', COUNT(*) FROM puls_tracks;
 ```
 
+## Troubleshooting
+
+| Symptom | What to check in ChatGPT or Puls |
+| --- | --- |
+| I cannot find Sites | Start in ChatGPT on the web or desktop. Check account availability, workspace permissions and usage limits in the [Sites help article](https://help.openai.com/en/articles/20001339-creating-and-using-chatgpt-sites). |
+| ChatGPT cannot read the GitHub project | Download the clean source ZIP from an account with repository access and attach it. Do not send a GitHub access token. |
+| I only received a preview or a code block | Return to the same conversation and ask for the private deployed Site URL and the installation checks. A static export cannot run the server routes. |
+| The installation stopped during a build | Ask ChatGPT to inspect the failed step, keep the same Site and retry with the lockfile and optional dependencies. Do not create a second database. |
+| I see a sign-in or activity-link message | Open the private link in a full browser with the original owner account. Ask ChatGPT to verify the owner setting privately and deploy any configuration fix. Leave the audience restricted. |
+| The dashboard is empty | New installations start empty. Try the demo, check the selected day or import one activity. After switching devices, check online storage in the original browser first. |
+| Online storage is unavailable | Ask ChatGPT to check the DB binding, migrations and presence of both protected settings without printing their values. Preserve the existing seal. |
+| Garmin refuses a key or returns 429 | Check expiry or revocation at Garmin. Wait before retrying a rate-limited request. Avoid repeated reconnects. |
+| Sleep totals appear without a graph | Request the night or import a daily wellness file with actual stage intervals. |
+| My records disappeared after an update | Check the original Site address, browser profile and storage status. Avoid clearing the browser or resetting the database. Verify the backup before restoring anything. |
+
+If you need help from ChatGPT, describe the screen, expected outcome and error code. Remove account names, coordinates and private links from examples. Never include a key, backup, raw activity file or an unedited screenshot.
+
 ## Development and tests
 
-Use fabricated data for development. No live Garmin account, production database or real user secrets are required for these checks.
+This section is for contributors and automated checks. ChatGPT handles the build when you install Puls through Sites.
+
+Use Node.js 24 and fabricated data for development. No live Garmin account, production database or real user secrets are required for these checks.
 
 ```sh
 npm ci --include=dev --include=optional
@@ -314,20 +454,6 @@ The initial publication suite contains 156 Node tests plus the compiled Worker c
 
 Before submitting a change, try a clean browser profile, enable and disable the demo, switch languages, reload, import a fabricated file and test a missing field. If changing storage, also exercise two independent browser profiles. The release scanner checks the staged snapshot. It cannot certify old commits or replace human review. Review all commits before pushing a branch.
 
-### Troubleshooting
-
-| Symptom | Check |
-| --- | --- |
-| Empty dashboard | A new installation starts empty. Turn on the demo or import a file. Confirm the selected day. |
-| Local API asks for sign-in | Open the local mock sign-in URL on the same origin. On Sites, renew the real session. |
-| The production build asks for ChatGPT sign-in locally | Use the dev command for local use. The production dashboard expects a trusted identity gateway. |
-| Access denied after deployment | Check owner-only access, the verified owner email and the server settings. Never relax access or hard-code identity headers. |
-| Storage reports setup unavailable | Check DB, the migration state, PULS_OWNER and PULS_SEAL. Preserve the previous seal on upgrades. |
-| Garmin refuses a key or returns 429 | Check expiry or revocation at Garmin. Wait before retrying a rate-limited request. Avoid repeated reconnects. |
-| Sleep totals without a graph | Request the night or import a daily wellness file with actual stage intervals. |
-| Browser looks empty after an update | Check the exact hostname, port and browser profile before clearing anything. Restore a backup only after checking the original origin. |
-| Install or build fails on another OS | Use Node 24, a fresh checkout and npm ci with optional dependencies. Avoid copying node_modules across platforms. |
-
 ## Community and licensing
 
 Open a [bug report](.github/ISSUE_TEMPLATE/bug.md), propose a [feature](.github/ISSUE_TEMPLATE/feature.md) or submit a pull request. Explain the goal, current behaviour, proposed result, trade-offs and reproduction or verification steps. Include tests and use invented records. Read [Contributing](CONTRIBUTING.md) and [Security](SECURITY.md) before posting.
@@ -340,4 +466,4 @@ Puls is source-available under the [Puls Personal Use License 1.0](LICENSE). Per
 
 **Training and wellness** · cycling analytics, running journal, strength training log, multisport calendar, training load, VO₂max trends, heart rate variability (HRV), resting heart rate, Body Battery, sleep tracking, REM sleep, recovery, skin temperature, body composition, activity heatmap, heart rate zones, GPS replay and power analysis.
 
-**Software** · self-hosted fitness tracker, personal health dashboard, local-first web app, IndexedDB, React, TypeScript, Vinext, Vite, Cloudflare Workers, D1, SQLite, Drizzle ORM, ChatGPT Sites, OpenStreetMap and Leaflet.
+**Software** · ChatGPT Sites fitness tracker, personal health dashboard, local-first web app, IndexedDB, React, TypeScript, Vinext, Vite, Cloudflare Workers, D1, SQLite, Drizzle ORM, ChatGPT Sites, OpenStreetMap and Leaflet.
