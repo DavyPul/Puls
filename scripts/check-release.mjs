@@ -6,6 +6,12 @@ import assert from 'node:assert/strict'
 const git = (...args) => execFileSync('git', args, { maxBuffer: 8_000_000 })
 const files = git('ls-files', '--stage', '-z').toString().split('\0').filter(Boolean)
 const images = new Map([
+  ['docs/screenshots/today.jpg', '8d60d7adf78d856348965162681a3541df512aa88266bafb8130ee7d33d188b2'],
+  ['docs/screenshots/sleep.jpg', '4760208e9329162ea456554528fb1eea2f49b8ff174bd4614da7c8e468a10d6d'],
+  ['docs/screenshots/training-trends.jpg', '42bb707c6a24fffef204a9a65aa6589c32a1d97d03721e3713790381071d09ef'],
+  ['docs/screenshots/activities.jpg', '6083b8b164784cbc99d45c395fa3536d18e5ca6272bb6cb541b0942289d6573f'],
+  ['docs/screenshots/recovery.jpg', 'd25c6aeb0649c82e47176758037dcd1fd2782876451aeb8e0f38cfd312663c06'],
+  ['docs/screenshots/monitor.jpg', '82e213166010339acedb3dbdf2677e8d9511b30e47fb63891a5579a7803db190'],
   ['public/cadans-192.png', '7d43659f9618837209421818b297199b2c9220c83c8a369e884aab683e90b10d'],
   ['public/cadans-512.png', 'c72e7c2bf916998d6abfa59f16a57bc8af7129dc50a2ebd054ed721e126c8127'],
   ['public/morning-watch.webp', '8b189b440705820de1a3e0428e43f6e68ac5ad657f463f3443a28611e3906226'],

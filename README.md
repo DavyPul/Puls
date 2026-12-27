@@ -4,11 +4,19 @@ Turn your Garmin Connect data into a private training and recovery journal. Revi
 
 **Install Puls once through ChatGPT Sites.** ChatGPT builds and hosts your personal copy. After setup, open the private Site from your browser or phone. You can close the original conversation. You do not need a terminal, a server of your own or an OpenAI API key.
 
-[Install with ChatGPT](#install-with-chatgpt) · [Open Puls on your phone](#open-puls-on-your-phone) · [Connect Garmin](#connect-your-own-garmin) · [User guide](#using-puls) · [Privacy](#privacy-and-backups) · [Technical diagrams](#technical-architecture) · [Troubleshooting](#troubleshooting)
-
-![A runner checking a watch at sunrise](public/morning-watch.webp)
+[Install with ChatGPT](#install-with-chatgpt) · [Demo screenshots](#puls-in-demo-mode) · [Open Puls on your phone](#open-puls-on-your-phone) · [Connect Garmin](#connect-your-own-garmin) · [User guide](#using-puls) · [Privacy](#privacy-and-backups) · [Technical diagrams](#technical-architecture) · [Troubleshooting](#troubleshooting)
 
 **One person per installation.** Share the source with friends so they can create independent copies. Keep your own Site and its data private. [Personal, non-commercial use only](LICENSE).
+
+## Puls in demo mode
+
+These mobile screenshots show the built-in **Athlete** demo. All readings and activities are fictional. Select any screenshot to open it at full size.
+
+| Today | Sleep | Training trends |
+| :---: | :---: | :---: |
+| [![Demo dashboard with a Body Battery of 82 and shortcuts for weigh-ins, patterns and weekly reports](docs/screenshots/today.jpg)](docs/screenshots/today.jpg) | [![Demo sleep timeline showing awake, REM, light and deep sleep over one night](docs/screenshots/sleep.jpg)](docs/screenshots/sleep.jpg) | [![Demo 12-week training history showing daily minutes and a 42-day trend line](docs/screenshots/training-trends.jpg)](docs/screenshots/training-trends.jpg) |
+
+[See the activity calendar, recovery score and daily monitor](#using-puls)
 
 ## Install with ChatGPT
 
@@ -159,6 +167,12 @@ Open **Connect → Backup and files** (Dutch: **Koppelen → Back-up en bestande
 The file importer allows 25,000,000 bytes per input, at most 160 supported ZIP entries and 45,000,000 bytes of selected uncompressed content per archive. Extract larger exports locally. Activities are merged by identifiers or by sport and start minute where appropriate. Two genuinely separate sessions starting in the same minute deserve a manual check. Export a backup before a large merge.
 
 ## Using Puls
+
+Try this in demo mode. Pick a busy week in **Activities**, then open **Recovery** for the next morning. **Monitor** shows how that day's measurements compare with the previous four weeks. These screenshots use the same fictional profile as the [demo above](#puls-in-demo-mode).
+
+| Activities | Recovery | Monitor |
+| :---: | :---: | :---: |
+| [![Demo activity calendar with 16 weeks of training time, weekly totals and recent workouts](docs/screenshots/activities.jpg)](docs/screenshots/activities.jpg) | [![Demo recovery score broken down by sleep, waking energy, HRV and resting heart rate](docs/screenshots/recovery.jpg)](docs/screenshots/recovery.jpg) | [![Demo readings for six metrics shown against the previous 28 days of fictional measurements](docs/screenshots/monitor.jpg)](docs/screenshots/monitor.jpg) |
 
 ### Today and your weekly overview
 
