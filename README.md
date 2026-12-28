@@ -1,14 +1,14 @@
 # Puls · Garmin health and training dashboard for ChatGPT Sites
 
-Puls turns your Garmin Connect measurements and workouts into a personal health, training and recovery dashboard. Explore sleep stages, Body Battery, HRV, activity routes, step charts, training trends and weekly reports from your phone or computer.
+Puls turns your Garmin Connect measurements and workouts into a personal health, training and recovery dashboard. Explore sleep stages, Body Battery, HRV, activity routes, step charts, training trends and weekly reports from your phone or computer. Version 25 adds automatic climb detection and a per-ride cycling report.
 
 **Create your own private Puls app with ChatGPT Sites.** Download the source, upload it to ChatGPT and paste the installation prompt below. ChatGPT prepares the server, database and deployment. You do not need to install JavaScript tools, rent a server or provide an OpenAI API key.
 
-[Download the latest source ZIP](https://github.com/DavyPul/Puls/archive/refs/heads/main.zip) · [Install with ChatGPT](#install-with-chatgpt) · [Screenshots](#puls-in-demo-mode) · [Connect Garmin](#connect-your-own-garmin) · [Open on your phone](#open-puls-on-your-phone) · [Technical architecture](#technical-architecture) · [Privacy](#privacy-and-backups) · [Troubleshooting](#troubleshooting)
+[Download the latest source ZIP](https://github.com/DavyPul/Puls/archive/refs/heads/main.zip) · [Install with ChatGPT](#install-with-chatgpt) · [Version history](#version-history) · [Screenshots](#puls-in-demo-mode) · [Connect Garmin](#connect-your-own-garmin) · [Open on your phone](#open-puls-on-your-phone) · [Technical architecture](#technical-architecture) · [Privacy](#privacy-and-backups) · [Troubleshooting](#troubleshooting)
 
 [![Puls v24 dashboard in the light theme, showing the fictional Athlete profile and Body Battery](docs/screenshots/today.jpg)](docs/screenshots/today.jpg)
 
-*Puls v24, light theme, built-in demo. The readings in this image are fictional.*
+*Dashboard captured in v24, light theme, built-in demo. The readings in this image are fictional. Current release: **v25**.*
 
 ## Highlights
 
@@ -17,9 +17,58 @@ Puls turns your Garmin Connect measurements and workouts into a personal health,
 | Body Battery and HRV history | Activity calendar and training load | Private personal installation |
 | Sleep timeline and awakenings | GPS replay with heart-rate effort colours | Garmin refresh on opening, returning or pulling down |
 | Personal health baseline and patterns | Compare workouts, power, speed and cadence | Steps per week, hour and minute when recorded |
+| Recovery after a cycling session | Automatic climb detection, elevation profiles and past-climb comparison | Automatic ride report from existing data |
 | Weigh-ins and body composition | VO₂max, recovery after workouts and weekly report | English, Dutch, German and French; light and dark themes |
 
 Each person needs a separate private installation and their own data source. The repository contains source code, empty database migrations, test fixtures and fictional demo artwork. [Personal, non-commercial use only](LICENSE).
+
+## Version history
+
+> **Current release: v25 — Cycling intelligence (28 December 2026).**
+>
+> New: a per-ride cycling report and automatic climb analysis, with matching previous ascents. Existing installations can update in place; no database migration or extra Garmin sync is required. [Update instructions](#update-an-existing-installation) · [Technical details](#how-the-cycling-calculations-work).
+
+The table is maintained newest first. Version numbers follow the application builds; the first public source release was v19. Earlier private development snapshots are summarized for context, not presented as downloadable public releases.
+
+| Version | What was added or improved |
+| --- | --- |
+| **v25** | **Cycling report** at the top of every bike activity; **automatic climb detection**, gradient-coloured elevation profiles, elapsed time, power, heart rate, cadence, W/kg and GPS-based comparison with previous climbs. Route comparison, first-versus-last-third power, steady-effort heart-rate drift, best 20-minute power, wind and recovery. No new storage or API calls for the analysis. |
+| [v24](https://github.com/DavyPul/Puls/commit/c06c124a2eb532622d4cb9d332b67607a4f0935a) | Recover Garmin activities approved after their original date by checking a rolling seven-day activity window; preserve existing tracks and the exact health-data refresh window. |
+| v23 | Prioritize Body Battery in streamed refresh responses; refresh when returning to the app; reconcile new daily summary values with timed measurements and keep their timestamps distinct. |
+| v22 | Improve Body Battery source selection; preserve newer recorded measurements, retry the daily summary when the timeline is stale, and show data-source freshness. |
+| [v21](https://github.com/DavyPul/Puls/commit/6c4c9892233ca0222c78e057b5fcd1589b68ff6c) | Default weekly step bars (Monday–Sunday) with week navigation; fetch only missing visible-day totals; keep recorded hourly detail and distinguish zero, missing and future data. |
+| [v20](https://github.com/DavyPul/Puls/commit/5762622b32f095d68e8c7d4bdb082b9ca4cd920c) | 24-hour step bars and optional minute detail from recorded intervals; preserve totals, gaps, corrections and clock changes. |
+| [v19](https://github.com/DavyPul/Puls/commit/2548a8f724dc774bf31ae04368434b773bbf9519) | First public source release. Four interface languages and remembered choices, body-composition entry, more colourful themes, four-week/month calendar, detailed workout charts, route/weather comparison, 28-day personal signals, patterns, cardiovascular trends, recovery and weekly report. |
+| v18 | Dynamic stadium and Body Battery ring, full interactive route map, stable real-time GPS replay with pauses and gaps; remove the manual activity recording function. |
+| v17 | Seven-night sleep rhythm with stage timing and zoom; request only missing sleep detail, preserve complete timelines. |
+| v16 | Incremental foreground, reopen and pull-to-refresh sync; latest timed Body Battery; remove unsupported device-battery display; privacy controls per activity and private share links. |
+| v15 | Expand incremental Garmin synchronization, activity files and GPS route replay, activity detail, HRV and sharing; introduce experimental recording (later removed in v18). |
+| v14 | Detailed night timeline (awake, REM, light and deep), exact intervals, missing-data handling and supported Garmin sleep-file import. |
+| v13 | Refined home and recovery experience, unified navigation and date selection, trends and VO₂max overview, quick links and light/dark theme improvements. |
+| v12 | Puls Coach, local Ask Puls, daily health monitor, training guidance, load log, routines and reports. |
+
+<details>
+<summary><strong>Early development: v1–v11</strong> (reconstructed from the first eleven source snapshots)</summary>
+
+These builds predate explicit version labels in the app. The numbering below follows their source chronology; the entries describe observed development changes rather than separately tagged releases.
+
+| Snapshot | Development milestone |
+| --- | --- |
+| v11 | Activity calendar and visual activity heatmap. |
+| v10 | Training build-up curves, VO₂max trends and condition overview; additional oxygen history. |
+| v9 | Optional online storage, private account-scoped replication and database migrations; preserve local-first use. |
+| v8 | Health and wellness screens, sleep context and temperature entry, strength-training details and supporting explanations. |
+| v7 | Rename the prototype from Cadans to Puls and update the installation/home-screen flow. |
+| v6 | Refresh the dashboard hero artwork and responsive background contrast. |
+| v5 | Light theme, visual refinements and dashboard improvements. |
+| v4 | Expanded activity archive fetching, daily and intraday insights, sport categorization and installation controls. |
+| v3 | Harden Garmin error handling and redirects; avoid forwarding or logging credentials and measurements. |
+| v2 | Improve private-site session handling, local persistence, Garmin refresh and activity detail loading. |
+| v1 | Initial personal dashboard prototype: daily measurements, training overview, Garmin import/sync and local record storage. |
+
+</details>
+
+Future releases should add one row at the top and update the current release notice, screenshots and technical notes as appropriate. For the public commit history, see [GitHub commits](https://github.com/DavyPul/Puls/commits/main/).
 
 ## Install with ChatGPT
 
@@ -118,7 +167,7 @@ Under **My profile**, choose **View demo data** to try a fictional week, a sleep
 
 ## Puls in demo mode
 
-These **19 screenshots** (including the first-launch image above) were captured on 28 December 2026 using the current v24 application code from [commit c06c124](https://github.com/DavyPul/Puls/commit/c06c124a2eb532622d4cb9d332b67607a4f0935a). They show the light theme and the built-in fictional **Athlete** profile in a separate test environment. No private Garmin key, account details, personal health records or private Site URL are used. Open any image to see it at full size.
+These **19 overview screenshots** (including the first-launch image above) were captured on 28 December 2026 using the v24 application code from [commit c06c124](https://github.com/DavyPul/Puls/commit/c06c124a2eb532622d4cb9d332b67607a4f0935a). They show the light theme and the built-in fictional **Athlete** profile in a separate test environment. No private Garmin key, account details, personal health records or private Site URL are used. Open any image to see it at full size.
 
 | Today dashboard | Body Battery history |
 | :---: | :---: |
@@ -271,6 +320,16 @@ For outdoor sessions, zoom or tap a route point to inspect its position in time.
 
 Compare similar rides with care. Wind, terrain, weather and the recorded portion of a session can change the comparison. The weather view uses a coarse estimate around the middle of the activity. See [Network requests](#network-requests) before opening map or weather features.
 
+### Cycling analysis
+
+Open **Activities → a cycling workout**. The report **Your ride at a glance** appears above the route. Below the route, **Climbs** presents each detected ascent, with an elevation chart coloured by local gradient.
+
+- Each climb shows distance, net ascent, average gradient, steepest approximately 100 m, elapsed time (including stops), average speed, heart rate, power, cadence and W/kg when the relevant measurements exist.
+- The previous and best earlier matching ascent appear when comparable GPS geometry, direction and elevation are found within the 30 earlier rides considered. Times are estimates from recorded samples, not official segment timing.
+- The report highlights a previous comparable GPS route, mean power in the first and last third, heart-rate drift during a suitable uninterrupted 20-minute steady effort after warm-up, best continuous 20-minute power compared with recent rides, available wind analysis and recovery status.
+- A missing metric stays blank or carries an explanation. The analysis does not diagnose illness or assert that weather, fatigue or fitness caused a performance difference.
+- Old rides with adequate stored trackpoints work immediately. If Garmin supplied only totals, fetch the activity's original file using the existing activity detail action when available. Do not invent a track or use online elevation estimates.
+
 ### Weigh-ins, strength and goals
 
 Choose **Weigh-in** on Today. The form starts on the current local date. Choose an earlier date to correct an entry. Weight in kg is required. Body fat and water use percentages. Muscle mass can use kg or percent. Bone mass uses kg and height uses cm. A decimal comma or decimal point is accepted. Review the derived values before saving. Saving the same date updates that day's manual entry.
@@ -301,6 +360,22 @@ The following rules describe what the software calculates. Device estimates and 
 | Condition | One consistent series of activity minutes or Garmin load | A smoothed history of logged training. Missing workouts bias the curve. |
 | VO₂max | Cycling and general series kept separate | Recorded estimates are points. A gap longer than 14 days interrupts the connecting guide. |
 | Fitness age | Measurements returned by Garmin | History builds as readings arrive. Puls does not infer a biological age. |
+
+### How the cycling calculations work
+
+[cycling-analysis.ts](app/cycling-analysis.ts) contains pure, client-side calculations and [cycling-detail.tsx](app/cycling-detail.tsx) presents them in the existing cycling workout view.
+
+| Calculation | Method and limitations |
+| --- | --- |
+| Detect climbs | Sum distances between valid GPS fixes, split on signal gaps or implausible jumps, resample elevation every 25 m, then apply a local median to reduce brief noise. Require at least 250 m length, 15 m net gain and 3% mean gradient. Bridge short flatter sections (up to 125 m) and minor descents (up to 8 m). |
+| Climb statistics | Elapsed time from the first to last detected point includes stops. Average speed is GPS distance divided by elapsed time. Sensor means are time-weighted over recorded moving intervals with adequate coverage; missing signals do not become zero. W/kg uses the most recent weight recorded on or before that ride, or the user's configured weight if none exists. |
+| Match climbs | Compare length, gain and positions along the climb in the same direction. Inspect at most 30 previous bike rides. Previous/best times refer to these matched recorded passages only, not a global leaderboard. |
+| Ride pacing | Compare time-weighted power over the first and last third of the recorded elapsed span when adequate measurements exist. A change does not establish whether the rider paced correctly for their training goal. |
+| Steady-effort heart-rate drift | Look for a 20-minute continuous block after 10 minutes of warm-up with HR and power available, acceptable within-half power variability and similar power across halves. Compute the percent change of the heart-rate/power ratio between the two 10-minute halves. No result if the recorded effort is too irregular. |
+| Best 20-minute power | Search continuous recorded power intervals with no signal or timer breaks. Include measured zero power when coasting, and never replace missing readings with zeroes. Compare against previous qualifying results from at most 30 rides; values are estimates from stored samples (which may be downsampled). |
+| Wind and recovery | Reuse the existing Garmin weather snapshot or consent-based weather result and the app's personal HRV/resting-pulse recovery logic. Do not calculate an unsupported weather-related time loss or attribute a change to fatigue alone. |
+
+No new database columns, migrations, background requests, Garmin API scope, data-sharing permissions or AI calls are introduced. Calculations are performed from the selected ride and local history with the same privacy boundary as the existing detail screen.
 
 ### Worked example for training load
 
@@ -432,6 +507,7 @@ flowchart TD
   Days --> Signals["Baseline comparisons"]
   Acts --> Load["Training load curves"]
   Acts --> Replay["GPS and sensor replay"]
+  Acts --> Cycling["Climb detection and ride report"]
   Signals --> Review["Weekly review"]
   Load --> Review
 ```
@@ -469,6 +545,7 @@ Activation requires explicit consent. On the first connection, an empty database
 | Live refresh | [live-refresh.ts](app/live-refresh.ts), [live-sync.ts](app/live-sync.ts), [body-battery.ts](app/body-battery.ts) | Foreground events, optional streamed updates and Body Battery source selection |
 | Browser state | [store.ts](app/store.ts), [choice.ts](app/choice.ts), [locale.ts](app/locale.ts) | IndexedDB, local vault, backup envelope, preferences and language |
 | Analytics | [personal.ts](app/personal.ts), [condition.ts](app/condition.ts), [insights.ts](app/insights.ts) | Comparisons, derived scale values and training curves |
+| Cycling analytics | [cycling-analysis.ts](app/cycling-analysis.ts), [cycling-detail.tsx](app/cycling-detail.tsx) | Local climb detection/matching, route and effort summaries, best 20-minute power, report rendering |
 | Timelines | [sleep-timeline.ts](app/sleep-timeline.ts), [route-data.ts](app/route-data.ts), [ride.ts](app/ride.ts) | Interval handling, playback, pauses, route comparison and weather |
 | Server | [worker](worker/index.ts), [Garmin handler](app/sync.ts), [cloud handler](app/cloud-server.ts) | Request handling, validation, access controls and storage |
 | Replication | [cloud-model.ts](app/cloud-model.ts), [cloud-client.ts](app/cloud-client.ts) | Record keys, changes, pagination and conflict handling |
@@ -546,7 +623,7 @@ npm run verify
 | `npm run check:release` | Git index review for private files, literal secrets, deployment identifiers, reviewed image hashes and empty migrations. Requires a Git checkout. |
 | `npm run db:generate` | Generate a migration after an intentional schema edit. Inspect it before applying it anywhere. |
 
-The test suite includes Node tests and a compiled Worker check. It covers late activity approvals, Body Battery changes, foreground refreshes, sleep intervals and clock changes, activity merging, map gaps, scale precedence, translations, offline reports, stale revisions, cloud deletion, authentication failures and all 32 activity sharing masks. HTTP errors in the Worker fixtures intentionally produce diagnostic codes. These tests do not certify every device, live Garmin availability or a particular host's configuration.
+The test suite includes Node tests and a compiled Worker check. It covers automatic climb recognition, climb matching and stops, sparse or missing sensor data, continuous 20-minute power, steady-effort drift, cycling report rendering, late activity approvals, Body Battery changes, foreground refreshes, sleep intervals and clock changes, activity merging, map gaps, scale precedence, translations, offline reports, stale revisions, cloud deletion, authentication failures and all 32 activity sharing masks. HTTP errors in the Worker fixtures intentionally produce diagnostic codes. These tests do not certify every device, live Garmin availability or a particular host's configuration.
 
 Before submitting a change, try a clean browser profile, enable and disable the demo, switch languages, reload, import a fabricated file and test a missing field. If changing storage, also exercise two independent browser profiles. The release scanner checks the staged snapshot. It cannot certify old commits or replace human review. Review all commits before pushing a branch.
 
@@ -560,6 +637,6 @@ Puls is source-available under the [Puls Personal Use License 1.0](LICENSE). Per
 
 **Devices and files** · Garmin Connect Personal API, Garmin CIRQA, Garmin watch dashboard, Garmin FIT SDK, FIT file viewer, GPX route player, TCX activity import, Garmin wellness export, activity CSV, workout archive.
 
-**Training and wellness** · cycling analytics, running journal, strength training log, multisport calendar, training load, VO₂max trends, heart rate variability (HRV), resting heart rate, Body Battery, sleep tracking, REM sleep, recovery, skin temperature, body composition, activity heatmap, heart rate zones, GPS replay and power analysis.
+**Training and wellness** · cycling analytics, running journal, strength training log, multisport calendar, training load, VO₂max trends, heart rate variability (HRV), resting heart rate, Body Battery, sleep tracking, REM sleep, recovery, skin temperature, body composition, activity heatmap, heart rate zones, GPS replay, automatic climb detection, elevation profile, cycling ride report, heart-rate drift and 20-minute power analysis.
 
 **Software** · ChatGPT Sites fitness tracker, personal health dashboard, local-first web app, IndexedDB, React, TypeScript, Vinext, Vite, Cloudflare Workers, D1, SQLite, Drizzle ORM, ChatGPT Sites, OpenStreetMap and Leaflet.

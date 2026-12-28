@@ -789,7 +789,7 @@ export default function Puls({ signInPath }: { signInPath: string }) {
             <Database size={16}/> {cloud.enabled ? cloud.dirty ? 'Opslag in afwachting' : 'Opslag online' : 'Online opslag'}
           </button>
           <button onClick={() => open('settings')}>
-            <Settings size={16} /> Instellingen · Puls v24
+            <Settings size={16} /> Instellingen · Puls v25
           </button>
         </footer>
       </main>

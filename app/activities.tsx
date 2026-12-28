@@ -3,6 +3,7 @@ import {locale} from './locale'
 import {useChoice} from './choice'
 import {Comparison,Series,Weather} from './workout-detail'
 import {rank} from './ride'
+import {ClimbPanel,CyclingReport,type RideWeather} from './cycling-detail'
 import {RecoveryCard} from './personal-ui'
 import {weightAt} from './personal'
 import {ActivityRoute} from './track'
@@ -430,6 +431,7 @@ export function Detail({ a }: { a: Activity }) {
     c = sportColor(a.sport),
     numbers = stats(a)
 
+  const [rideWeather,setRideWeather]=useState<RideWeather>()
   const points = a.points || []
   const weighing=weightAt(data,a.date),kg=weighing?.weightKg??pref.weight
   const elapsed=points.at(-1)?.sec
@@ -490,9 +492,11 @@ export function Detail({ a }: { a: Activity }) {
           </div>
         )}
         <Trio rows={workoutFacts(a)}/>
+        {a.sport==='Fietsen'&&<CyclingReport a={a} weather={rideWeather}/>}
         <ActivityRoute a={a}/>
+        {a.sport==='Fietsen'&&<ClimbPanel a={a}/>}
         {canCompare&&<button className="btn quiet" onClick={()=>open('compare',undefined,a.id)}><GitCompare size={19}/>Vergelijk met een andere training</button>}
-        <Weather a={a}/>
+        <Weather a={a} onFlow={a.sport==='Fietsen'?setRideWeather:undefined}/>
         <Permissions a={a}/>
         {points.length && !isFitness(a) ? <Series pts={points}/> : null}
         <TrainingReport a={a}/>

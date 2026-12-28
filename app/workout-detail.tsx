@@ -96,7 +96,7 @@ export function Series({pts,other}:{pts:Sample[];other?:Sample[]}){
 }
 
 type Conditions=Awaited<ReturnType<typeof fetchWeather>>
-export function Weather({a,b}:{a:Activity;b?:Activity}){
+export function Weather({a,b,onFlow}:{a:Activity;b?:Activity;onFlow?:(result:{id:string;flow?:NonNullable<ReturnType<typeof windOnRoute>>})=>void}){
   const [enabled,set]=useState(()=>{try{return localStorage.getItem('puls.meteo')==='yes'}catch{return false}})
   const [weather,store]=useState<Record<string,Conditions|null>>({})
   const [retry,reload]=useState(0)
@@ -111,6 +111,8 @@ export function Weather({a,b}:{a:Activity;b?:Activity}){
     }
     return ()=>{live=false}
   },[a,b,enabled,retry])
+  const flow=enabled?weather[a.id]?.flow:undefined
+  useEffect(()=>{onFlow?.({id:a.id,flow})},[onFlow,a.id,flow])
   function toggle(){
     set(!enabled)
     try{localStorage.setItem('puls.meteo',enabled?'no':'yes')}catch{}

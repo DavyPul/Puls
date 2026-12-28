@@ -1,6 +1,7 @@
 import { batteryUpdate, type BatteryPoint, type BatterySummary } from './body-battery'
 import { mergeChecks, mergeIntervals, type StepCheck, type StepInterval } from './steps'
 import {lang,locale} from './locale'
+import {demoCycling} from './demo-cycling'
 import type { SleepTimeline } from './sleep-timeline'
 export const sports = ['Fietsen', 'Hardlopen', 'Wandelen', 'Kracht', 'Zwemmen', 'Overig'] as const
 export type Sport = (typeof sports)[number]
@@ -522,7 +523,7 @@ export function demo(today: string): Data {
       np: bike ? 221 : undefined,
       rpm: bike ? roll(87, 8) : undefined,
       cal: Math.round(sec * (bike ? 0.208 : run ? 0.24 : 0.085)),
-      points,
+      points: bike&&i<=3?demoCycling(points):points,
       zones: (bike
         ? [0.06, 0.53, 0.26, 0.12, 0.03]
         : run
