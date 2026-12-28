@@ -1,4 +1,5 @@
 /** @jsxImportSource ./i18n */
+import {StepChart} from './step-chart'
 import {useChoice} from './choice'
 import {clockTime} from './device'
 import {categories,missing} from './metrics'
@@ -85,15 +86,15 @@ export function MetricReport({ k }: { k: Key }) {
         {name}
       </h2>
       <div className="stack">
-        <div>
+        {k === 'steps' ? <StepChart key={date} detailed/> : <div>
           <small>{label(date, 'full')}</small>
           <div className="stat">
             {show(k, day[k])} <small>{unit}</small>
           </div>
-        </div>
+        </div>}
         {['sleep','deep','light','rem','awake','score'].includes(k)&&
           <button className="btn quiet" onClick={()=>go('Herstel','Slaap')}><MoonStar size={17}/>Slaapritme en fasen</button>}
-        {day[k]==null&&<small className="missingTip">{missing(k,connected,demo)}</small>}
+        {k!=='steps'&&day[k]==null&&<small className="missingTip">{missing(k,connected,demo)}</small>}
         {k==='hrv'&&day.hrvReadings?.length&&<div className="inset">
           <h3>HRV tijdens je slaap</h3>
           <Curve list={day.hrvReadings.map(r=>r.value)} ticks={day.hrvReadings.map(r=>clockTime(r.at))} color="var(--teal)" format={n=>number(n)+' ms'}/>

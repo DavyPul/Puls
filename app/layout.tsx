@@ -13,6 +13,7 @@ import './puls15.css'
 import './route-player.css'
 import './stadium.css'
 import './puls19.css'
+import './step-chart.css'
 export const metadata: Metadata = {
   title: 'Puls',
   applicationName: 'Puls',

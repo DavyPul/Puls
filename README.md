@@ -180,6 +180,14 @@ Pick a day from the calendar. The energy ring opens the Body Battery chart. The 
 
 For a quick first exploration, enable the demo, choose yesterday and open the bike ride. Drag the playback control across the route, then look at sleep on the following morning. Turn the demo off before adding personal data.
 
+### Hourly steps
+
+On **Today**, select an hour in the 24-hour bar chart. Tap a bar, drag across it or use the arrow keys. The detail chart keeps the original resolution, down to one minute when recorded. Dots mark missing readings. A short coloured line means zero steps. Use **Trends** to compare daily totals.
+
+Garmin’s Personal API can provide only a daily counter for this metric. Puls stores observations of today’s counter during existing syncs. **Between syncs** shows changes between the first and last observations within the same hour. Uploads can be delayed. No steps are assigned across a gap between hours. **Activities** includes reported step counts from walks and runs that fit entirely within a clock hour, including pauses. These views stay separate to avoid counting the same steps twice.
+
+For measured intervals, the file importer accepts time-stamped Garmin step chart JSON, epoch summaries and compatible monitoring FIT files, including inside a ZIP. Puls never spreads a daily count across hours or minutes. The demo uses synthetic minute readings.
+
 ### Sleep and recovery
 
 A night belongs to the **morning you woke up**. Choose Sleep, select a date and move over the chart or use the keyboard to inspect intervals. The detail view can zoom into two hours around an awakening. The text list presents stages in order. Compare timing and duration across seven mornings.

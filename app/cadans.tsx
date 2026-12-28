@@ -33,6 +33,7 @@ import {
 import { healthTabs, type HealthTab, type HealthPatch, type Context, type Page, type View, AppContext } from './context'
 import { CloudLink, useCloud } from './cloud'
 import { PullRefresh } from './use-refresh'
+import { observeSteps } from './steps'
 import {gap,hasTrack,nextDetail,selectParts} from './delta'
 import {GarminError} from './store'
 import {clockTime} from './device'
@@ -265,8 +266,10 @@ export default function Puls({ signInPath }: { signInPath: string }) {
       const count = result.data.acts.length,
         dn = result.data.days.length
       if (count + dn) {
-        if (end === today) adopt(result.data, new Date().toISOString())
-        else set((s) => ({ ...s, real: combine(s.real, result.data), demo: false }))
+        if (end === today) {
+          const now = new Date()
+          adopt(observeSteps(result.data, now), now.toISOString())
+        } else set((s) => ({ ...s, real: combine(s.real, result.data), demo: false }))
         if (k.trim()) go('Vandaag')
       } else {
         patch({ demo: false, ...(end === today ? { last: new Date().toISOString() } : {}) })
@@ -390,7 +393,7 @@ export default function Puls({ signInPath }: { signInPath: string }) {
       issue(message)
       set(s=>{
         const ledger=s.ledger??{}
-        return {...s,real:combine(s.real,patchData),last:measured&&!limited?new Date(now).toISOString():s.last,
+        return {...s,real:combine(s.real,observeSteps(patchData, new Date(now))),last:measured&&!limited?new Date(now).toISOString():s.last,
           ledger:{...ledger,through:ledger.through??prev,
             sleep:wanted.includes('night')&&!warnings.includes('nachtdetails')&&!limited?
               {...ledger.sleep,[end]:now}:ledger.sleep}}
@@ -410,19 +413,24 @@ export default function Puls({ signInPath }: { signInPath: string }) {
     const head=new TextDecoder().decode(bytes.slice(0,1000))
     const ext=/<gpx[\s>]/i.test(head)?'gpx':/<TrainingCenterDatabase/i.test(head)?'tcx':'fit'
     const parsed=await parseFile(new File([bytes],'garmin.'+ext))
-    return parsed.acts.find(p=>p.sport===a.sport && p.clock===a.clock)||
+    const file = parsed.acts.find(p=>p.sport===a.sport && p.clock===a.clock)||
       parsed.acts.find(p=>p.sport===a.sport)||parsed.acts[0]
+    const intervals = parsed.days.flatMap(({date, stepIntervals}) =>
+      stepIntervals && (date === a.date || date === shift(a.date, 1)) ? [{date, stepIntervals}] : [])
+    return {file, intervals}
   }
   async function collect(a:Activity,manual:boolean){
     const key=session.current
     if(!key||!a.garminId)return
     setPending(a.id)
     try{
-      const file=await fileFor(a,key)
+      const {file, intervals}=await fileFor(a,key)
       if(key!==session.current)return
       const track=!!file && hasTrack(file)
       const available=!!file && (!!file.points?.length||!!file.fitSets?.length)
-      set(s=>({...s,real:{...s.real,acts:s.real.acts.map(old=>{
+      set(s=>({...s,real:{...s.real,
+        days: intervals.length ? combine({days:s.real.days,acts:[]},{days:intervals,acts:[]}).days : s.real.days,
+        acts:s.real.acts.map(old=>{
         if(old.id!==a.id || old.garminId!==a.garminId)return old
         const updated=available?withMeasurements(old,file):old
         if(hasTrack(old)&&!track)updated.points=old.points
@@ -745,7 +753,7 @@ export default function Puls({ signInPath }: { signInPath: string }) {
             <Database size={16}/> {cloud.enabled ? cloud.dirty ? 'Opslag in afwachting' : 'Opslag online' : 'Online opslag'}
           </button>
           <button onClick={() => open('settings')}>
-            <Settings size={16} /> Instellingen · Puls v19
+            <Settings size={16} /> Instellingen · Puls v20
           </button>
         </footer>
       </main>

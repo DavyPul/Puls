@@ -1,4 +1,5 @@
 /** @jsxImportSource ./i18n */
+import {StepChart} from './step-chart'
 import {CheckPanel,ReportPreview} from './personal-ui'
 import {useChoice} from './choice'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
@@ -421,6 +422,7 @@ export function Home() {
           </button>
         </div>
       )}
+      <StepChart key={date + String(demo)} />
       <div className="columns even homeLower">
         <div><Section name="Deze week"/><Week key={date}/></div>
         <div>

@@ -1,4 +1,5 @@
 import {z} from 'zod'
+import { maxIntervals, validInterval } from './steps'
 import {keys, sports, sites, habitKeys} from './core'
 import {validDate} from './garmin'
 import {readTime} from './health'
@@ -15,6 +16,9 @@ const lifts = z.array(z.object({
   reps: z.number().int().nonnegative().max(100000).optional(),
 })).max(2000).optional()
 const instant = z.number().refine(validInstant)
+const offset = z.number().int().min(-720).max(840)
+const count = z.number().int().min(0).max(1_000_000)
+const stepInterval = z.tuple([z.number(), z.number(), count, offset]).refine(validInterval)
 const sleepTimeline = z.object({
   source: z.enum(['fit','garmin']),
   offsetMinutes:z.number().int().min(-720).max(840).optional(),
@@ -30,6 +34,8 @@ export const backupSchema = z.object({
   days: z.array(
     z.object({
       date,
+      stepIntervals:z.array(stepInterval).min(1).max(maxIntervals).optional(),
+      stepChecks:z.array(z.tuple([instant, count, offset])).min(1).max(1500).optional(),
       hrvReadings:z.array(z.object({at:instant,value:z.number().min(1).max(600)}).strict()).max(600).optional(),
       scale:z.object({weightKg:z.number().positive().max(600),heightCm:z.number().min(50).max(260).optional(),bodyWater:z.number().positive().max(100).optional(),muscleKg:z.number().positive().max(600).optional(),boneKg:z.number().positive().max(100).optional(),fatPercent:z.number().positive().max(100).optional(),bmi:n}).strict().optional(),
       batteryAt:n,cirqa:charge,
@@ -66,6 +72,7 @@ export const backupSchema = z.object({
   acts: z.array(
     z.object({
       date,
+      stepsInHour:count.optional(),
       clock: z.string().regex(/^\d\d:\d\d/),
       id: z.string().max(180),
       name: z.string().max(180),

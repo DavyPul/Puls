@@ -1,3 +1,4 @@
+import { mergeChecks, mergeIntervals } from './steps'
 import { sortActs, initial, type Activity, type Data, type Day, type Key, type Pref } from './core'
 
 export type Profile = { pref: Pref; favoriteKeys: Key[] }
@@ -47,8 +48,20 @@ function equal(a:unknown,b:unknown):boolean {
 }
 // Sync clocks can differ between tabs. Keep values from the same measured
 // series together, even when the device that saved last has older data.
-function alignSamples(local:Day,remote:Day):[Day,Day]{
+function alignSamples(local:Day,remote:Day,base?:Day):[Day,Day]{
   const patch:Partial<Day>={}
+  if (local.stepChecks && remote.stepChecks) {
+    patch.stepChecks = mergeChecks(remote.stepChecks, local.stepChecks)
+    const last = patch.stepChecks.at(-1)
+    if (last && local.steps === local.stepChecks.at(-1)?.[1] && remote.steps === remote.stepChecks.at(-1)?.[1])
+      patch.steps = last[1]
+  }
+  if (local.stepIntervals && remote.stepIntervals && !equal(local.stepIntervals,remote.stepIntervals)
+      && !equal(local.stepIntervals,base?.stepIntervals) && !equal(remote.stepIntervals,base?.stepIntervals)) {
+    // When both devices added readings, avoid restoring an old local value
+    // over an interval corrected on the remote device.
+    patch.stepIntervals = mergeIntervals(remote.stepIntervals, local.stepIntervals, base?.stepIntervals)
+  }
   const a=local.batteryAt??0,b=remote.batteryAt??0
   if(a!==b) {
     const day=a>b?local:remote
@@ -100,7 +113,7 @@ export function plan(base:Snapshot|undefined, local:Snapshot, received:Change[],
       // The Garmin number is the identity even if a CSV import initially generated another local ID.
       if(key.startsWith('a:g') && a && b && (a as Activity).id!==(b as Activity).id)
         a={...(a as Activity),id:(b as Activity).id}
-      const [left,right]=key.startsWith('d:')&&a&&b?alignSamples(a as Day,b as Day):[a,b]
+      const [left,right]=key.startsWith('d:')&&a&&b?alignSamples(a as Day,b as Day,old as Day|undefined):[a,b]
       value=mergeField(old,left,right,()=>{clash=true},choice) as Entry|undefined
     }
     if(clash) conflicts.push(key)
@@ -117,7 +130,7 @@ export function rebase(original:Snapshot, current:Snapshot, accepted:Snapshot) {
     const a=before.get(key), b=latest.get(key)
     if(equal(a,b)) continue
     const incoming=result.get(key)
-    const [left,right]=key.startsWith('d:')&&b&&incoming?alignSamples(b as Day,incoming as Day):[b,incoming]
+    const [left,right]=key.startsWith('d:')&&b&&incoming?alignSamples(b as Day,incoming as Day,a as Day|undefined):[b,incoming]
     const value=mergeField(a,left,right,()=>{},'device') as Entry|undefined
     if(value==null) result.delete(key)
     else result.set(key,value)

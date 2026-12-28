@@ -1,3 +1,4 @@
+import { mergeChecks, mergeIntervals, type StepCheck, type StepInterval } from './steps'
 import {lang,locale} from './locale'
 import type { SleepTimeline } from './sleep-timeline'
 export const sports = ['Fietsen', 'Hardlopen', 'Wandelen', 'Kracht', 'Zwemmen', 'Overig'] as const
@@ -39,6 +40,8 @@ export const habitKeys = ['alcohol','work','meal','screen','outside','relax'] as
 export type Habit = typeof habitKeys[number]
 export type Scale = { weightKg:number; bodyWater?:number; muscleKg?:number; fatPercent?:number; boneKg?:number; heightCm?:number; bmi?:number }
 export type DailyExtras = {
+  stepIntervals?: StepInterval[]
+  stepChecks?: StepCheck[]
   scale?: Scale
   hrvReadings?: {at:number;value:number}[]
   batteryAt?: number
@@ -85,6 +88,7 @@ export type Sample = {
   y?: number
 }
 export type Activity = {
+  stepsInHour?:number
   startMs?:number
   weather?:{temp?:number;wind?:number;direction?:number;condition?:string}
   id: string
@@ -286,6 +290,10 @@ export function combine(original: Data, inc: Data) {
   for (const d of inc.days) {
     const old = days.get(d.date)
     const merged = {...old,...defined(d)}
+    if (old?.stepIntervals && d.stepIntervals)
+      merged.stepIntervals = mergeIntervals(old.stepIntervals, d.stepIntervals)
+    if (old?.stepChecks && d.stepChecks)
+      merged.stepChecks = mergeChecks(old.stepChecks, d.stepChecks)
     // Manual readings have priority for just the values entered on that day.
     if(merged.scale){
       if(d.scale&&old?.scale){

@@ -15,6 +15,7 @@ import {
   sortActs,
 } from './core'
 import { readTime } from './health'
+import { fitSteps } from './fit-steps'
 import { fitNight } from './sleep-timeline'
 import { parseGarmin, validDate, num, deviation, countValue } from './garmin'
 import { backupSchema } from './records'
@@ -252,9 +253,10 @@ async function fitData(bytes: Uint8Array): Promise<Data> {
   const reader = new Decoder(Stream.fromByteArray(bytes))
   if (!reader.isFIT() || !reader.checkIntegrity()) throw Error('Ongeldig of onvolledig FIT-bestand.')
   const { messages: m } = reader.read({ convertTypesToStrings: true, convertDateTimesToDates: true })
+  const stepDays = fitSteps(m.monitoringMesgs ?? [], m.monitoringInfoMesgs)
   if (m.sleepLevelMesgs?.length && !m.sessionMesgs?.length && !m.napEventMesgs?.length) {
     const night = fitNight(m.sleepLevelMesgs, m.eventMesgs ?? [])
-    return {days: night ? [night] : [], acts: []}
+    return combine({days:stepDays, acts:[]}, {days:night ? [night] : [], acts:[]})
   }
   const cuts=(m.hrZoneMesgs??[]).map(r=>Number(r.highBpm))
   const bounds=cuts.slice(cuts.length===6?1:0).slice(0,4)
@@ -332,7 +334,7 @@ async function fitData(bytes: Uint8Array): Promise<Data> {
       }),
     )
   }
-  return { days: [], acts: sortActs(acts) }
+  return { days: stepDays, acts: sortActs(acts) }
 }
 function tracks(txt: string, gpx: boolean): Data {
   if (/<!DOCTYPE|<!ENTITY/i.test(txt)) throw Error('Onbekend XML-formaat.')

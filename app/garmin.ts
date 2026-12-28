@@ -8,6 +8,7 @@ import {
   empty,
   iso,
 } from './core'
+import { timedSteps, stepCount, mergeIntervals, type StepInterval } from './steps'
 import { discipline } from './sports'
 import {
   localStamp, maxSegments, minuteMs, normalizeNight, validInstant, withNight,
@@ -304,7 +305,14 @@ export function activityRead(r: Row, archive = false): Activity | undefined {
     (_, i) => pos(o['hrTimeInZone_' + (i + 1)] ?? o['hrTimeInZone' + (i + 1)]) || 0,
   )
   const c = archive ? 1000 : 1
+  const steps = num(o.steps ?? o.totalSteps)
+  const elapsed = pos(o.elapsedDuration)
+  const localSecond = typeof local === 'string' && /^.{10}[T ]\d{2}:\d{2}:\d{2}/.test(local)
+    ? Number(local.slice(17,19)) : new Date(stamp(gmt ?? local)).getUTCSeconds()
+  // Only a measured walk/run contained within an hour can be assigned intact.
+  const insideHour = elapsed && elapsed > 0 && elapsed / c + Number(clock.slice(3,5)) * 60 + localSecond <= 3600
   return defined({
+    stepsInHour: (sport === 'Wandelen' || sport === 'Hardlopen') && insideHour && stepCount(steps) ? steps : undefined,
     startMs:gmt!=null&&Number.isFinite(stamp(gmt))?stamp(gmt):undefined,
     id: garminId ? 'g' + garminId : 'g' + date + clock + sport,
     date,
@@ -356,10 +364,40 @@ export function garminRows(obj: unknown): Row[] {
     if (row[k] && typeof row[k] === 'object') return garminRows(row[k])
   return [row]
 }
+// Garmin chart JSON uses UTC bounds. Epoch summaries include a duration
+// and can explicitly supply the local offset at the start of the interval.
+function hasStepTime(row: Row) {
+  return (row.steps != null || row.stepCount != null) && row.totalSteps == null &&
+    (row.startGMT != null || row.endGMT != null ||
+      (row.startTimeInSeconds != null && row.durationInSeconds != null &&
+        (!row.calendarDate || Number(row.durationInSeconds) <= 3600)))
+}
+function readInterval(row: Row) {
+  const count = num(row.steps ?? row.stepCount)
+  if (count == null) return
+  const start = stamp(row.startGMT ?? row.startTimeInSeconds)
+  const end = row.endGMT != null ? stamp(row.endGMT) : start + (num(row.durationInSeconds) ?? NaN) * 1000
+  const zone = row.startTimeOffsetInSeconds == null ? undefined : (num(row.startTimeOffsetInSeconds) ?? NaN) / 60
+  return timedSteps(start, end, count, zone)
+}
 export function parseGarmin(obj: unknown): Data {
   const days: Day[] = [],
     acts: Activity[] = []
+  const intervals = new Map<string, StepInterval[]>()
+  function collect(raw: unknown) {
+    const sample = readInterval(objectFields(raw))
+    if (!sample) return
+    if (!intervals.has(sample.date)) intervals.set(sample.date, [])
+    intervals.get(sample.date)!.push(sample.interval)
+  }
   for (const row of garminRows(obj)) {
+    if (hasStepTime(row) && !row.activityId && !row.startTimeLocal && !row.summaryDTO) {
+      collect(row)
+      continue
+    }
+    const blocks = row.stepIntervals ?? row.dailySummaryChart ?? row.epochs ??
+      (Array.isArray(row.steps) ? row.steps : objectFields(row.steps).intervals)
+    if (Array.isArray(blocks)) for (const block of blocks) collect(block)
     if (row.summarizedActivitiesExport) {
       for (const x of garminRows(row)) {
         const a = activityRead(x, true)
@@ -381,5 +419,6 @@ export function parseGarmin(obj: unknown): Data {
     const d = dayRead(row)
     if (d) days.push(d)
   }
+  for (const [date, rows] of intervals) days.push({date, stepIntervals: mergeIntervals([], rows)})
   return combine(empty, { days, acts })
 }
