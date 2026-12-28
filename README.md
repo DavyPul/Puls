@@ -1,70 +1,93 @@
-# Puls · Your Garmin dashboard in ChatGPT Sites
+# Puls · Garmin health and training dashboard for ChatGPT Sites
 
-Turn your Garmin Connect data into a private training and recovery journal. Review last night's sleep, replay a ride, record a weigh-in or compare your current training with the past few weeks. Puls works with data from Garmin CIRQA, Garmin watches and compatible activity files.
+Puls turns your Garmin Connect measurements and workouts into a personal health, training and recovery dashboard. Explore sleep stages, Body Battery, HRV, activity routes, step charts, training trends and weekly reports from your phone or computer.
 
-**Install Puls once through ChatGPT Sites.** ChatGPT builds and hosts your personal copy. After setup, open the private Site from your browser or phone. You can close the original conversation. You do not need a terminal, a server of your own or an OpenAI API key.
+**Create your own private Puls app with ChatGPT Sites.** Download the source, upload it to ChatGPT and paste the installation prompt below. ChatGPT prepares the server, database and deployment. You do not need to install JavaScript tools, rent a server or provide an OpenAI API key.
 
-[Install with ChatGPT](#install-with-chatgpt) · [Demo screenshots](#puls-in-demo-mode) · [Open Puls on your phone](#open-puls-on-your-phone) · [Connect Garmin](#connect-your-own-garmin) · [User guide](#using-puls) · [Privacy](#privacy-and-backups) · [Technical diagrams](#technical-architecture) · [Troubleshooting](#troubleshooting)
+[Download the latest source ZIP](https://github.com/DavyPul/Puls/archive/refs/heads/main.zip) · [Install with ChatGPT](#install-with-chatgpt) · [Screenshots](#puls-in-demo-mode) · [Connect Garmin](#connect-your-own-garmin) · [Open on your phone](#open-puls-on-your-phone) · [Technical architecture](#technical-architecture) · [Privacy](#privacy-and-backups) · [Troubleshooting](#troubleshooting)
 
-**One person per installation.** Share the source with friends so they can create independent copies. Keep your own Site and its data private. [Personal, non-commercial use only](LICENSE).
+[![Puls v24 dashboard in the light theme, showing the fictional Athlete profile and Body Battery](docs/screenshots/today.jpg)](docs/screenshots/today.jpg)
 
-## Puls in demo mode
+*Puls v24, light theme, built-in demo. The readings in this image are fictional.*
 
-These mobile screenshots show the built-in **Athlete** demo. All readings and activities are fictional. Select any screenshot to open it at full size.
+## Highlights
 
-| Today | Sleep | Training trends |
-| :---: | :---: | :---: |
-| [![Demo dashboard with a Body Battery of 82 and shortcuts for weigh-ins, patterns and weekly reports](docs/screenshots/today.jpg)](docs/screenshots/today.jpg) | [![Demo sleep timeline showing awake, REM, light and deep sleep over one night](docs/screenshots/sleep.jpg)](docs/screenshots/sleep.jpg) | [![Demo 12-week training history showing daily minutes and a 42-day trend line](docs/screenshots/training-trends.jpg)](docs/screenshots/training-trends.jpg) |
+| Health and recovery | Training and activity | Everyday use |
+| --- | --- | --- |
+| Body Battery and HRV history | Activity calendar and training load | Private personal installation |
+| Sleep timeline and awakenings | GPS replay with heart-rate effort colours | Garmin refresh on opening, returning or pulling down |
+| Personal health baseline and patterns | Compare workouts, power, speed and cadence | Steps per week, hour and minute when recorded |
+| Weigh-ins and body composition | VO₂max, recovery after workouts and weekly report | English, Dutch, German and French; light and dark themes |
 
-[See the activity calendar, recovery score and daily monitor](#using-puls)
+Each person needs a separate private installation and their own data source. The repository contains source code, empty database migrations, test fixtures and fictional demo artwork. [Personal, non-commercial use only](LICENSE).
 
 ## Install with ChatGPT
 
-Start on **ChatGPT web or desktop** with an account that can create a private, server-backed [ChatGPT Site](https://help.openai.com/en/articles/20001339-creating-and-using-chatgpt-sites). Site availability and usage limits depend on your account and workspace. For personal health data, use a personal account where possible. Workspace administrators may have access to Sites in a managed workspace.
+### Before you start
 
-### 1. Give ChatGPT the source code
+- A ChatGPT account with access to server-backed **Sites**, preferably using your personal workspace. Open [ChatGPT on the web](https://chatgpt.com/) or in the desktop app. Availability and usage limits vary by account and workspace. See the [official Sites guide](https://help.openai.com/en/articles/20001339-creating-and-using-chatgpt-sites).
+- Garmin Connect and a supported Garmin Personal API key are optional for the first installation. You can try Puls with its built-in demo or import compatible workout files first.
+- Keep your personal measurements and credentials out of GitHub and the installation conversation. You will configure the Garmin connection inside your own private Site.
 
-1. On this GitHub page, open **Code → Download ZIP**. Keep the ZIP intact. It contains the application source, tests and database structure.
-2. Open a new conversation in [ChatGPT](https://chatgpt.com/). If you see separate **Chat** and **Work** tabs, choose **Work**.
-3. Attach the source ZIP. If your connected GitHub app can read this repository, you can instead select the repository and specify the `main` branch in your message.
+### 1. Download and attach the source
 
-**Keep personal information out of the installation chat.** Only provide the project source. Save your Garmin key, activity files and health backups for the connection and import screens inside your private app.
+1. Click [Download ZIP](https://github.com/DavyPul/Puls/archive/refs/heads/main.zip) here, or choose **Code → Download ZIP** on the repository page. Do not extract the ZIP on your phone.
+2. Open a new conversation in ChatGPT web or desktop. If you have separate **Chat** and **Work** tabs, open Work.
+3. Attach the downloaded ZIP using the attachment button. If you use ChatGPT's GitHub connection instead, select **DavyPul/Puls**, branch `main`.
 
-### 2. Copy this installation prompt into ChatGPT
+Your attachment should contain the code, tests and database migrations. Do not attach backups or exports from your own Garmin account.
 
-Use this prompt for a **first installation only**. If you already have a working Puls Site, use the [update prompt](#update-an-existing-installation).
+### 2. Copy the complete installation prompt
+
+Copy everything in the following box and send it in the same conversation as the attached ZIP. The instructions are in English for international users. You can ask ChatGPT to explain the setup in your own language.
 
 ```text
-@Sites Please install Puls as a new private ChatGPT Site for my personal use.
+@Sites Build and install Puls as my own private ChatGPT website.
 
-Use the attached GitHub source ZIP or the repository and branch I selected.
-Locate the project root containing package.json, app/ and worker/.
-Use the actual application, including its server routes and database migrations.
-Keep the existing interface, languages and functionality.
+Source: https://github.com/DavyPul/Puls (main branch), or the attached source ZIP.
+Read README.md and use the actual project code. Locate the project root
+containing package.json, app/, worker/ and drizzle/. Preserve all features,
+translations, existing UI and the lockfile. Do not create a mock-up.
 
-Create a new Site with a unique project identity, owner-only access and
-ChatGPT sign-in. Keep the repository and my other Sites unchanged.
-Use a fresh D1 database bound as DB. Apply the existing Drizzle migrations
-in filename order. Never reuse, reset or delete an existing database.
+1. Prepare and verify the clean source in an isolated checkout. If using a ZIP,
+   initialise a local Git index for the release audit. Before adding any
+   installation-specific settings, run npm run check:release.
+2. Create a NEW ChatGPT Site with a unique project identity and owner-only
+   access via ChatGPT sign-in. Do not modify the public GitHub repository
+   or any of my existing Sites.
+3. Provision a NEW private D1 database bound as DB. Apply all SQL migrations
+   in drizzle/ in filename order. Verify that puls_account, puls_days,
+   puls_activities, puls_preferences and puls_tracks each contain 0 rows.
+   Do not copy a database, backups, sample records or any existing Site config.
+4. Configure the generated project identity in the new Site's private
+   hosting manifest for a server-backed Worker. Set PULS_OWNER to my verified
+   Site owner email using private runtime configuration. Generate a new
+   cryptographically random 32-byte value, encode as Base64, and store it as
+   the server secret PULS_SEAL. Never display or commit the secret values.
+   If my verified owner identity or a required capability is unavailable,
+   ask me to confirm it securely or explain the blocker.
+5. Install the exact locked dependencies including development and optional
+   packages (npm ci --include=dev --include=optional). Run npm run verify,
+   which checks TypeScript, unit tests, the production build and Worker tests.
+   Fix build or test failures before deploying. Leave demo mode, Garmin
+   connection and online storage off.
+6. Build and deploy the tested Worker through ChatGPT Sites with owner-only
+   access, and verify the deployment. Never make my personal Site public.
+   Return the private Site URL, test results, empty database row counts,
+   the access checks I still need to do, and a short first-use checklist.
 
-Set PULS_OWNER to my verified Site owner email in the private server
-configuration. If the owner cannot be verified, ask me how to confirm it.
-Generate a fresh 32-byte random value, encode it as Base64 and store it as
-the server secret PULS_SEAL. Never display secret values or commit them.
-If protected configuration is unavailable, stop and explain what is missing.
-
-Install the locked dependencies including development and optional packages.
-Run the type check, tests, production build and compiled Worker tests.
-Check that all five Puls tables contain zero rows before activation.
-Leave demo mode, Garmin and online synchronization off.
-
-Deploy privately only after the checks pass. Give me the private Site link,
-the test results, the five row counts and a short first-use checklist.
-Tell me which access checks I still need to perform in my own browser.
-Do not ask for my Garmin key or personal health files in this conversation.
+Do not ask for my Garmin key, password, health files or account exports in
+this conversation. I will link my own Garmin account inside my private app.
 ```
 
-Creating the Site involves building the application, configuring private settings and deploying it. A response containing only a design, a static preview or a code sample leaves the installation incomplete. Ask ChatGPT to continue with the same project if a step is missing.
+Wait for ChatGPT to complete the build and deployment. The result should include an actual private Site URL and verification results. If you only receive a design, static preview or sample code, send the following continuation prompt in the same conversation.
+
+```text
+Continue the Puls installation using the same new Site and database.
+Complete any missing configuration, migrations, tests and private
+deployment. Report what succeeded and any remaining blockers.
+Keep my secrets private and do not reset or replace any existing data.
+```
 
 ### 3. Check your private installation
 
@@ -78,9 +101,11 @@ Before importing personal records, check these items.
 | Fresh database | The installation report shows zero rows in each of the five application tables. The [database section](#database-and-encryption) lists their names. |
 | First screen | No activities, measurements or linked Garmin account. You can explore the demo without connecting a device. |
 
-Puls starts in Dutch. Select your initial in the upper-right corner, then **Mijn profiel → Taal → English**. French, German and Dutch are also available. The app reloads and remembers the language in this browser.
+Puls starts in Dutch with the dark theme. Select your initial in the upper-right corner, then **Mijn profiel → Taal → English** to change the language. Choose **Licht** (Light) under **Thema** for the appearance shown here. French, German and Dutch are also available. The app remembers your language and theme in this browser. Some supplemental notes may still use the original Dutch strings.
 
 Under **My profile**, choose **View demo data** to try a fictional week, a sleep chart and a GPS replay. Turn off the demo when you finish. Demo records are generated in memory and kept separate from your personal records.
+
+[![First launch with empty readings, no Garmin connection and no activities](docs/screenshots/first-run.jpg)](docs/screenshots/first-run.jpg)
 
 ### 4. Choose how to add your records
 
@@ -90,6 +115,48 @@ Under **My profile**, choose **View demo data** to try a fictional week, a sleep
 | Try a single exported workout | Choose **Connect → Backup and files** and [import a file](#import-files-without-connecting). |
 | Record a weight measurement | Select **Weigh-in** on Today, enter your weight and save. |
 | See the same history on two devices | Follow [Use two devices](#use-two-devices) after adding your first personal records. |
+
+## Puls in demo mode
+
+These **19 screenshots** (including the first-launch image above) were captured on 28 December 2026 using the current v24 application code from [commit c06c124](https://github.com/DavyPul/Puls/commit/c06c124a2eb532622d4cb9d332b67607a4f0935a). They show the light theme and the built-in fictional **Athlete** profile in a separate test environment. No private Garmin key, account details, personal health records or private Site URL are used. Open any image to see it at full size.
+
+| Today dashboard | Body Battery history |
+| :---: | :---: |
+| [![Fictional dashboard with Body Battery 82, recovery and workouts](docs/screenshots/today.jpg)](docs/screenshots/today.jpg) | [![Fictional intraday Body Battery timeline and charged and used points](docs/screenshots/energy.jpg)](docs/screenshots/energy.jpg) |
+
+| Sleep stages | Recovery |
+| :---: | :---: |
+| [![Fictional sleep chart with awake, REM, light and deep stages and seven-night schedule](docs/screenshots/sleep.jpg)](docs/screenshots/sleep.jpg) | [![Fictional recovery score with contributing signals](docs/screenshots/recovery.jpg)](docs/screenshots/recovery.jpg) |
+
+| 28-day personal monitor | Patterns and signals |
+| :---: | :---: |
+| [![Fictional HRV, resting pulse, respiration, oxygen, temperature and stress ranges](docs/screenshots/monitor.jpg)](docs/screenshots/monitor.jpg) | [![Fictional personal baseline and data requirements for patterns](docs/screenshots/patterns.jpg)](docs/screenshots/patterns.jpg) |
+
+| Weekly and hourly steps | Steps per minute |
+| :---: | :---: |
+| [![Daily step bars over seven days and 24 hourly bars](docs/screenshots/steps.jpg)](docs/screenshots/steps.jpg) | [![Sixty minute bars within a selected hour](docs/screenshots/steps-minute.jpg)](docs/screenshots/steps-minute.jpg) |
+
+| Activity calendar | GPS replay |
+| :---: | :---: |
+| [![Monthly training calendar and recent workouts](docs/screenshots/activities.jpg)](docs/screenshots/activities.jpg) | [![Fictional cycling route with heart-rate colours, OpenStreetMap attribution and replay controls](docs/screenshots/route.jpg)](docs/screenshots/route.jpg) |
+
+| Detailed training graphs | Compare workouts |
+| :---: | :---: |
+| [![Recorded demo power and speed plotted over elapsed time](docs/screenshots/workout-charts.jpg)](docs/screenshots/workout-charts.jpg) | [![Comparison of two fictional rides with speed and heart rate differences](docs/screenshots/compare.jpg)](docs/screenshots/compare.jpg) |
+
+| Fitness and VO₂max | Weekly report |
+| :---: | :---: |
+| [![Training buildup and VO2max over the selected time window](docs/screenshots/training-trends.jpg)](docs/screenshots/training-trends.jpg) | [![Seven-day report of training time, recovery, sleep and notable readings](docs/screenshots/weekly-report.jpg)](docs/screenshots/weekly-report.jpg) |
+
+| Goals | Body composition |
+| :---: | :---: |
+| [![Weekly training goals and progress](docs/screenshots/goals.jpg)](docs/screenshots/goals.jpg) | [![Empty weigh-in form with body weight, fat, water, muscle and bone mass](docs/screenshots/weigh-in.jpg)](docs/screenshots/weigh-in.jpg) |
+
+| Profile and language | Connect Garmin |
+| :---: | :---: |
+| [![Profile Athlete, language, light mode and online storage settings](docs/screenshots/settings.jpg)](docs/screenshots/settings.jpg) | [![Garmin connection form with empty personal API key input](docs/screenshots/connect-garmin.jpg)](docs/screenshots/connect-garmin.jpg) |
+
+The demo does not populate the production database. After exploring, return to **My profile → Disable demo data**. Your new installation remains empty until you import or enter your own records.
 
 ## Open Puls on your phone
 
@@ -138,9 +205,9 @@ The device, firmware, recording profile, sensors, Connect account and export det
 ### Link Garmin inside Puls
 
 1. Sync your band, watch or cycling computer with Garmin Connect. Check that the workout or night appears there first.
-2. Read the [Garmin Personal API FAQ](https://developer.garmin.com/gc-developer-program/personal/personal-faq/). On Garmin Connect Web, open the personal API key settings, choose **Create Key**, review the terms and select an expiry. Garmin displays the new value once.
+2. Read the [Garmin Personal API FAQ](https://developer.garmin.com/gc-developer-program/personal/personal-faq/). On Garmin Connect Web, open [Personal API key settings](https://connect.garmin.com/app/settings/personalApiToken), choose **Create Key**, review Garmin’s terms and select an expiry. Garmin displays the new value once. If your account does not offer a personal key, use compatible file imports. Do not enter your Garmin password as a substitute.
 3. In your private Puls instance, open the initial menu and select **Connect** (Koppelen) or **Garmin**. Paste your own key in the masked field. Never use your Garmin password here.
-4. Leave the remember option off on a shared device. Choose the import range. Start small when checking a new setup. Review the date and number of records after the request finishes.
+4. On your own private browser, select **Remember on this private device** if you want automatic refresh after reopening Puls. Leave it off on shared devices. Choose **Latest 7 days** for your first test and select **Connect and fetch**. Review the date, record counts and latest Body Battery reading. When this works, choose a longer range or **All activities**.
 5. For a full import, let the foreground app work through the activity history. If interrupted, use the resume option under Activities. Older daily wellness summaries have a separate date-based flow.
 
 The link in the form opens Garmin's generic account settings. It contains no personal credential. Each visitor must use their own Garmin account in their own installation. To stop syncing, remove the connection in Puls. To revoke access at the issuer, delete the key in Garmin Connect. Reconnect with a newly generated key after expiry or revocation.
@@ -151,7 +218,7 @@ The link in the form opens Garmin's generic account settings. It contains no per
 - With Garmin connected, Puls refreshes when you open it, return to it, tap the sync button or pull down. While visible, it checks roughly every five minutes. If a sync is already running, Puls queues one follow-up. It respects Garmin's rate limits.
 - Puls requests today's Body Battery timeline and daily summary first. The dial can update while the remaining data loads. A changed summary can show a rise after rest or a drop after exercise before the timeline catches up. When the sources disagree, the dashboard shows both values and distinguishes retrieval time from measurement time. The chart keeps its measured points.
 - Approve automatically detected activities in Garmin Connect. Each regular refresh checks activity summaries for today and the previous seven calendar days. A newly approved workout appears on the day it was recorded. Puls keeps existing tracks and fills missing details progressively. This wider search applies only to activity summaries.
-- If Garmin returns only a summary, detailed charts remain partial. Missing nights and activity files are retrieved separately as needed. Puls has no always-on Garmin background job.
+- If Garmin returns only a summary, detailed charts remain partial. Missing nights and activity files are retrieved separately as needed. Garmin may deliver data to its Personal API later than it displays it in Connect. Puls requests the available current value, marks stale readings and cannot guarantee identical values at every moment. Puls has no always-on Garmin background job.
 
 ### Import files without connecting
 
@@ -169,11 +236,7 @@ The file importer allows 25,000,000 bytes per input, at most 160 supported ZIP e
 
 ## Using Puls
 
-Try this in demo mode. Pick a busy week in **Activities**, then open **Recovery** for the next morning. **Monitor** shows how that day's measurements compare with the previous four weeks. These screenshots use the same fictional profile as the [demo above](#puls-in-demo-mode).
-
-| Activities | Recovery | Monitor |
-| :---: | :---: | :---: |
-| [![Demo activity calendar with 16 weeks of training time, weekly totals and recent workouts](docs/screenshots/activities.jpg)](docs/screenshots/activities.jpg) | [![Demo recovery score broken down by sleep, waking energy, HRV and resting heart rate](docs/screenshots/recovery.jpg)](docs/screenshots/recovery.jpg) | [![Demo readings for six metrics shown against the previous 28 days of fictional measurements](docs/screenshots/monitor.jpg)](docs/screenshots/monitor.jpg) |
+Try these features in demo mode before linking Garmin. See the [full screenshot gallery](#puls-in-demo-mode) for the corresponding screens.
 
 ### Today and your weekly overview
 
@@ -314,7 +377,7 @@ flowchart TD
 
 The browser renders the React 19 interface and processes imported files. Vinext and Vite build the TypeScript application and its server routes for a Cloudflare-compatible Worker. The Garmin FIT SDK and fflate decode workout files and ZIP archives. Leaflet renders maps. Zod validates record shapes, and Drizzle describes the D1 schema.
 
-The three server settings below belong to the private Site. ChatGPT configures them during installation. A contributor reviewing the repository should see only generic binding names and application code.
+The three server settings below belong to the private Site. ChatGPT configures them during installation. A contributor reviewing the repository should see only generic binding names and application code. The deployed manifest also needs the project identity returned by Sites. It must remain in the private deployment checkout. The build delivers the Worker entry point at `dist/server/index.js` and client assets for the Site; a static HTML export cannot execute the Garmin or database endpoints.
 
 | Setting | Purpose | What must survive an upgrade |
 | --- | --- | --- |
@@ -421,7 +484,9 @@ Both API routes receive same-origin JSON POST requests. The browser sends an ope
 
 ### Database and encryption
 
-Each database starts with the following empty tables. Schema snapshots and the migration journal are development metadata.
+The source contains only SQL schema migrations, schema snapshots and a migration journal. There is no database file, private deployment identity, seeded account or export of personal records in the repository. The public [.openai/hosting.json](.openai/hosting.json) declares only the generic D1 binding `DB` and an unused `r2` binding. The installer adds the new project's identity in the private Site checkout.
+
+Each new database starts with the following five empty application tables. The release audit creates an in-memory SQLite database, applies the migrations and asserts all five row counts are zero. The same read-only verification should be performed against the newly provisioned hosted D1 database.
 
 | Table | Purpose |
 | --- | --- |
@@ -433,7 +498,7 @@ Each database starts with the following empty tables. Schema snapshots and the m
 
 Record contents are sealed on the server with AES-GCM using a fresh IV and the generation and record identity as associated data. The server can read them. Record IDs, dates in keys, revisions, owner binding and share metadata remain visible to the storage layer. A null record is a deletion marker so other devices can catch up. A new generation distinguishes a recreated account from an earlier copy. Writes use revision checks to prevent a stale device from silently replacing a newer version.
 
-For a new database, verify these counts **before activation**. Run this read-only query on the new instance only. Every result should be zero. After activation an account row is expected.
+For a new database, verify these counts **before activation**. Run this read-only query on the new instance only. Every result should be zero. After activation an account row is expected. This check is for new installations only. Existing Puls databases must be preserved during updates.
 
 ```sql
 SELECT 'puls_account' AS table_name, COUNT(*) AS rows_found FROM puls_account
