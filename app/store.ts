@@ -79,7 +79,7 @@ export class SiteSessionExpired extends Error {
 }
 
 export class GarminError extends Error {constructor(public status:number,message:string){super(message)}}
-export async function remote(key: string, date: string, days: number, file?: string, cursor?: number, metric?: 'vo2' | 'sleep'|'delta',parts?:import('./delta').Part[]) {
+export async function remote(key: string, date: string, days: number, file?: string, cursor?: number, metric?: 'vo2' | 'sleep' | 'delta' | 'steps',parts?:import('./delta').Part[]) {
   const res = await fetch('/api/garmin', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-Cadans': 'sync' },

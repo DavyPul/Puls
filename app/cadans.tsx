@@ -1,6 +1,6 @@
 /** @jsxImportSource ./i18n */
 'use client'
-import React, { useEffect, useEffectEvent, useRef, useState, useMemo } from 'react'
+import React, { useCallback, useEffect, useEffectEvent, useRef, useState, useMemo } from 'react'
 import {
   House,
   Activity as ActivityIcon,
@@ -34,6 +34,7 @@ import { healthTabs, type HealthTab, type HealthPatch, type Context, type Page, 
 import { CloudLink, useCloud } from './cloud'
 import { PullRefresh } from './use-refresh'
 import { observeSteps } from './steps'
+import { newStepDays, stepGap } from './step-week'
 import {gap,hasTrack,nextDetail,selectParts} from './delta'
 import {GarminError} from './store'
 import {clockTime} from './device'
@@ -459,6 +460,13 @@ export default function Puls({ signInPath }: { signInPath: string }) {
     try{await collect(a,true)}finally{working.current=false;progress('')}
   }
   const turn=useRef(0), nextDayCheck=useRef(0), fetchingNight=useRef('')
+  const retrySteps = useRef(0)
+  const stepViews = useRef<{ home?:string, detail?:string }>({})
+  const watchStepWeek = useCallback((start:string, detailed:boolean) => {
+    const view = detailed ? 'detail' : 'home'
+    stepViews.current[view] = start
+    return () => { delete stepViews.current[view] }
+  }, [])
   const work=useEffectEvent(async()=>{
     const key=session.current
     if(!ready||demo||!key||expired||working.current||backfill.current||cloud.active||cloud.overlap||
@@ -466,9 +474,24 @@ export default function Puls({ signInPath }: { signInPath: string }) {
     const focus=panel?.panel==='activity'?panel.id:undefined
     const job=Date.now()<nextDayCheck.current?undefined:gap(real,state.ledger??{},last,today,date,page==='Herstel'&&section==='Slaap',Date.now())
     const activity=nextDetail(real.acts,focus,Date.now())
+    const visibleWeek = panel?.panel === 'metric' && panel.key === 'steps' ? stepViews.current.detail :
+      !panel && page === 'Vandaag' ? stepViews.current.home : undefined
+    const span = visibleWeek && Date.now() >= retrySteps.current && job?.kind !== 'close' ? stepGap(real.days, visibleWeek, today, state.ledger?.steps) : undefined
     backfill.current=true
     try{
-      if(activity && (!job||activity.id===focus||(job.kind!=='night'&&turn.current++%3!==2))){
+      if (span) {
+        const res = await remote(key, span.end, span.dates.length, undefined, undefined, 'steps')
+        const {days} = await res.json() as {days: Data['days']}
+        if (key !== session.current) return
+        const now = Date.now()
+        set(s => {
+          const fresh = newStepDays(s.real.days, span.dates, days)
+          const steps = {...s.ledger?.steps}
+          for (const date of span.dates) steps[date] = now
+          return {...s, ledger:{...s.ledger,steps},
+            real: fresh.length ? combine(s.real, {days:fresh, acts:[]}) : s.real}
+        })
+      } else if(activity && (!job||activity.id===focus||(job.kind!=='night'&&turn.current++%3!==2))){
         await collect(activity,false)
       }else if(job){
         if(job.parts.includes('night'))fetchingNight.current=job.date
@@ -492,7 +515,8 @@ export default function Puls({ signInPath }: { signInPath: string }) {
     }catch(err){
       if(key!==session.current)return
       throttle(err)
-      if(!sessionError(err))cooldown.current=Math.max(cooldown.current,Date.now()+60000)
+      if(span)retrySteps.current = Date.now() + 600000
+      if(!sessionError(err) && !span)cooldown.current=Math.max(cooldown.current,Date.now()+60000)
     }finally{backfill.current=false;fetchingNight.current=''}
   })
   useEffect(()=>{
@@ -646,6 +670,7 @@ export default function Puls({ signInPath }: { signInPath: string }) {
     last,
     request,
     disconnect,
+    watchStepWeek,
     syncNight,
     syncOxygen,
     syncDetail,
@@ -753,7 +778,7 @@ export default function Puls({ signInPath }: { signInPath: string }) {
             <Database size={16}/> {cloud.enabled ? cloud.dirty ? 'Opslag in afwachting' : 'Opslag online' : 'Online opslag'}
           </button>
           <button onClick={() => open('settings')}>
-            <Settings size={16} /> Instellingen · Puls v20
+            <Settings size={16} /> Instellingen · Puls v21
           </button>
         </footer>
       </main>

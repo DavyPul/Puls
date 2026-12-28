@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { ChevronLeft, ChevronRight, ChevronDown, Footprints, ChartNoAxesCombined } from 'lucide-react'
-import { label, number, pad } from './core'
+import { label, monday, number, pad, type Day } from './core'
+import { changeStepWeek, stepWeek } from './step-week'
 import { useApp } from './context'
 import { l } from './locale'
 import { checkHours, detailSlots, exampleSteps, intervalHours, stepSummary, workoutHours, type StepHour } from './steps'
@@ -107,8 +108,10 @@ function HourDetail({ row, hour, initial }: { row: StepHour, hour: number, initi
   </div>
 }
 
-export function StepChart({ detailed = false }: { detailed?: boolean }) {
-  const { date, day, demo, data, open, connected, today } = useApp()
+export function StepChart({ detailed = false, selectedDay }: { detailed?: boolean, selectedDay?: Day }) {
+  const { day: currentDay, demo, data, open, connected, today } = useApp()
+  const day = selectedDay ?? currentDay
+  const date = day.date
   const [view, change] = useState<Mode>()
   const reports = useMemo(() => {
     const recorded = intervalHours(demo && day.steps != null ? exampleSteps(day.steps, date) : day.stepIntervals ?? [])
@@ -187,5 +190,116 @@ export function StepChart({ detailed = false }: { detailed?: boolean }) {
       <p className="stepHint">{noData}</p>
       {!demo && <button type="button" className="link" onClick={() => open('connect')}>{l('Garmin en bestanden','Garmin and files','Garmin und Dateien','Garmin et fichiers')}<ChevronRight size={14}/></button>}
     </div>}
+  </section>
+}
+
+const dailyTitle = l('Stappen per dag', 'Daily steps', 'Schritte pro Tag', 'Pas par jour')
+const thisWeek = l('Deze week', 'This week', 'Diese Woche', 'Cette semaine')
+const previousWeek = l('Vorige week', 'Previous week', 'Vorherige Woche', 'Semaine précédente')
+const nextWeek = l('Volgende week', 'Next week', 'Nächste Woche', 'Semaine suivante')
+const todayText = l('Vandaag', 'Today', 'Heute', "Aujourd’hui")
+const futureText = l('Nog niet begonnen', 'Upcoming', 'Bevorstehend', 'À venir')
+const goalLabel = l('Dagdoel', 'Daily goal', 'Tagesziel', 'Objectif quotidien')
+
+type WeekProps = { detailed?: boolean, anchor?: string, onPick?: (date: string) => void }
+
+export function StepWeek({ detailed = false, anchor, onPick }: WeekProps) {
+  const { date, today, data, pref, open, demo, connected, watchStepWeek } = useApp()
+  const [picked, setPicked] = useState(date)
+  const [expanded, expand] = useState(false)
+  const active = anchor ?? picked
+  const week = useMemo(() => stepWeek(data.days, active, today), [data.days, active, today])
+  const { start, end, rows, measured, total, average } = week
+  const current = start === monday(today)
+  const selected = rows.find(row => row.date === active) ?? rows[0]
+  const goal = pref.steps > 0 ? pref.steps : undefined
+  const max = Math.max(1, ...rows.map(row => row.steps ?? 0))
+  const ceiling = Math.max(max, goal && goal <= max * 1.5 ? goal : 0)
+  const showGoal = !!goal && goal <= ceiling && measured > 0
+  const period = (start.slice(0,4) === end.slice(0,4) ? label(start) : label(start,'full')) + ' – ' + label(end,'full')
+  const hasHourly = !!selected.day.stepIntervals?.length || (demo && selected.steps != null)
+  const hasSync = detailed && !hasHourly && !!selected.day.stepChecks?.length &&
+    checkHours(selected.day.stepChecks, active).some(row => row.count != null)
+  const hasWorkouts = detailed && !hasHourly && data.acts.some(a => a.date === active && a.stepsInHour != null)
+  const detailTitle = hasHourly ? title : hasWorkouts ? modes.activity : modes.sync
+  const dateLabel = (d: string) => (d === today ? todayText : label(d,'day')) + ' ' + label(d)
+
+  useEffect(() => watchStepWeek?.(start, detailed), [start, detailed, watchStepWeek])
+
+  function select(d: string) {
+    if (d > today) return
+    setPicked(d)
+    onPick?.(d)
+    expand(false)
+  }
+  const emptyHint = !connected && !demo
+    ? l('Koppel Garmin om je dagtotalen op te halen.', 'Connect Garmin for your daily totals.',
+      'Verbinde Garmin für deine Tagessummen.', 'Connectez Garmin pour obtenir vos totaux quotidiens.')
+    : demo ? l('Geen demogegevens voor deze dag.', 'No demo data for this day.',
+      'Keine Demodaten für diesen Tag.', 'Aucune donnée de démonstration ce jour-là.')
+    : l('Nog geen dagtotaal ontvangen van Garmin.', 'No daily total received from Garmin yet.',
+      'Noch keine Tagessumme von Garmin erhalten.', 'Aucun total reçu de Garmin pour ce jour.')
+  return <section className={'stepCard stepWeek box pad' + (detailed ? ' stepModal' : '')} aria-label={dailyTitle}>
+    <div className="stepHead">
+      <div className="stepName"><span><Footprints size={21}/></span>
+        <div><h3>{dailyTitle}</h3>
+          {current ? <small>{thisWeek}</small> :
+            <button type="button" className="stepReturn" onClick={() => select(today)}>
+              {l('Naar deze week', 'Back to this week', 'Zur aktuellen Woche', 'Cette semaine')}
+            </button>}
+        </div>
+      </div>
+      {!detailed && <button className="stepTrend" type="button" onClick={() => open('metric','steps',active)}>
+        <ChartNoAxesCombined size={16}/>{l('Trends','Trends','Trends','Tendances')}
+      </button>}
+    </div>
+    <div className="stepWeekNav">
+      <button type="button" aria-label={previousWeek} title={previousWeek}
+        onClick={() => select(changeStepWeek(active, -1, today))}><ChevronLeft size={18}/></button>
+      <strong aria-live="polite">{period}</strong>
+      <button type="button" aria-label={nextWeek} title={nextWeek} disabled={!week.canAdvance}
+        onClick={() => select(changeStepWeek(active, 1, today))}><ChevronRight size={18}/></button>
+    </div>
+    <div className="stepHeadline">
+      <div><small>{l('Weektotaal', 'Week total', 'Wochensumme', 'Total de la semaine')}</small>
+        <b>{number(total)}</b></div>
+      <div><small>{l('Gem. per dag', 'Daily average', 'Ø pro Tag', 'Moy. par jour')}</small>
+        <b>{number(average)}</b></div>
+      <div><small>{l('Gemeten dagen', 'Days recorded', 'Tage erfasst', 'Jours mesurés')}</small>
+        <b>{measured}/7</b></div>
+    </div>
+    <div className="stepWeekBars" role="group" aria-label={period}>
+      {rows.map(({date: d, steps, future}, i) => {
+        const description = future ? futureText : valueText(steps)
+        const text = dateLabel(d) + ' · ' + description
+        const height = steps == null ? 0 : steps * 100 / ceiling
+        return <button type="button" key={d} title={text} aria-label={text}
+          disabled={future} aria-pressed={active === d} aria-current={d === today ? 'date' : undefined}
+          data-value={future ? 'future' : steps == null ? 'missing' : steps === 0 ? 'zero' : 'measured'}
+          onClick={() => select(d)} onKeyDown={event => {
+            const target = {ArrowLeft:i-1, ArrowRight:i+1, Home:0, End:rows.filter(r => !r.future).length-1}[event.key]
+            if (target == null || !rows[target] || rows[target].future) return
+            event.preventDefault()
+            select(rows[target].date)
+            event.currentTarget.parentElement?.querySelectorAll('button')[target]?.focus({preventScroll:true})
+          }}>
+          <span className="stepDayTrack" aria-hidden="true">
+            {showGoal && <i className="stepGoalLine" style={{bottom: (goal! * 100 / ceiling) + '%'}}/>}
+            <span className="stepDayFill" style={{height: height + '%'}}/>
+            <b style={{bottom: height + '%'}}>{future ? '' : number(steps)}</b>
+          </span>
+          <span className="stepDayTick" aria-hidden="true">{label(d,'day')} <b>{+d.slice(8)}</b></span>
+        </button>
+      })}
+    </div>
+    {showGoal && <div className="stepGoalKey"><i/>{goalLabel} · {number(goal)}</div>}
+    <div className="stepDayInfo">
+      <div aria-live="polite"><span>{dateLabel(active)}</span><strong>{valueText(selected.steps)}</strong></div>
+      {(hasHourly || hasWorkouts || hasSync) && <button type="button" className="stepToggle" aria-expanded={expanded}
+        onClick={() => expand(!expanded)}>{detailTitle}<ChevronDown size={16}/></button>}
+    </div>
+    {selected.steps == null && <p className="stepHint">{emptyHint}</p>}
+    {!measured && !demo && !connected && <button type="button" className="link" onClick={() => open('connect')}>Garmin Connect</button>}
+    {expanded && (hasHourly || hasWorkouts || hasSync) && <StepChart key={active} selectedDay={selected.day} detailed/>}
   </section>
 }

@@ -1,6 +1,7 @@
 import { combine, type Data, empty, shift } from './core'
 import { parseGarmin, validDate, garminRows } from './garmin'
 import {parts,type Part} from './delta'
+import { stepCount } from './steps'
 const base = 'https://personal.connectapi.garmin.com'
 const privacy = {
   'Cache-Control': 'private, no-store, max-age=0',
@@ -93,7 +94,7 @@ export async function sync(request: Request) {
     key?: string
     date?: string
     days?: number
-    metric?: 'vo2' | 'sleep' | 'delta'
+    metric?: 'vo2' | 'sleep' | 'delta' | 'steps'
     parts?:Part[]
     file?: string
     cursor?: number
@@ -110,6 +111,8 @@ export async function sync(request: Request) {
       : input?.metric==='delta'
         ? n!==1 || input.file!=null || input.cursor!=null || !Array.isArray(input.parts) || !input.parts.length ||
           input.parts.length>parts.length || input.parts.some(p=>!parts.includes(p))
+      : input?.metric === 'steps'
+        ? !Number.isInteger(n) || n < 1 || n > 7 || input.file != null || input.cursor != null || input.parts != null
       : input?.metric === 'sleep'
         ? n !== 1 || input.file != null || input.cursor != null
         : input?.metric !== undefined || ![3, 7, 28, 84].includes(n))
@@ -159,6 +162,16 @@ export async function sync(request: Request) {
       if (res.status===204 || res.status===404) return Response.json({days:[]}, {headers:privacy})
       if (!res.ok) return unavailable(stage, res.status)
       return Response.json({days:readNight(await res.json()).days}, {headers:privacy})
+    }
+    if (input?.metric === 'steps') {
+      const start = shift(end, 1 - n)
+      const res = await upstream('/usersummary-service/stats/steps/daily/' + start + '/' + end, auth)
+      if (res.status === 204 || res.status === 404) return Response.json({ days: [] }, { headers: privacy })
+      if (!res.ok) return unavailable(stage, res.status)
+      const days = parseGarmin(await res.json()).days
+        .filter(d => d.date >= start && d.date <= end && stepCount(d.steps))
+        .map(({date, steps}) => ({date, steps}))
+      return Response.json({ days }, { headers: privacy })
     }
     // Fetch only the requested VO₂max history, without requesting a year of other health data.
     if (input?.metric === 'vo2') {

@@ -1,5 +1,5 @@
 /** @jsxImportSource ./i18n */
-import {StepChart} from './step-chart'
+import {StepWeek} from './step-chart'
 import {useChoice} from './choice'
 import {clockTime} from './device'
 import {categories,missing} from './metrics'
@@ -66,8 +66,10 @@ export function DataLine({ name, val, color }: { name: string; val: string; colo
   )
 }
 const nDays = [7, 28, 84]
-export function MetricReport({ k }: { k: Key }) {
-  const { data, date, open, day,connected,demo,go } = useApp()
+export function MetricReport({ k, stepAnchor }: { k: Key, stepAnchor?: string }) {
+  const { data, date: currentDate, open, day,connected,demo,go } = useApp()
+  const [picked, setPicked] = useState(stepAnchor)
+  const date = k === 'steps' && picked ? picked : currentDate
   const [i, change] = useChoice('analysis.i1',1),
     n = nDays[i]
   const days = daysFor(data, date, n),
@@ -86,7 +88,7 @@ export function MetricReport({ k }: { k: Key }) {
         {name}
       </h2>
       <div className="stack">
-        {k === 'steps' ? <StepChart key={date} detailed/> : <div>
+        {k === 'steps' ? <StepWeek detailed anchor={date} onPick={setPicked}/> : <div>
           <small>{label(date, 'full')}</small>
           <div className="stat">
             {show(k, day[k])} <small>{unit}</small>

@@ -65,6 +65,7 @@ export type Context = {
   last: string
   request: (key?: string, keep?: boolean, n?: number, end?: string) => Promise<void>
   disconnect: () => Promise<void>
+  watchStepWeek?: (start: string, detailed: boolean) => () => void
   syncNight: () => Promise<void>
   syncOxygen: (span: number) => Promise<void>
   pending:string

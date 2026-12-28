@@ -20,7 +20,7 @@ export function selectParts(day:Day|undefined,live:boolean,final=false):Part[] {
     }
   })
 }
-export type Ledger={through?:string;closed?:string;checked?:Record<string,number>;sleep?:Record<string,number>}
+export type Ledger={steps?:Record<string,number>;through?:string;closed?:string;checked?:Record<string,number>;sleep?:Record<string,number>}
 export function gap(data:Data,ledger:Ledger,last:string,today:string,selected:string,night:boolean,now:number) {
   const days=new Map(data.days.map(d=>[d.date,d]))
   const day=days.get(selected)
@@ -45,7 +45,9 @@ export function gap(data:Data,ledger:Ledger,last:string,today:string,selected:st
     return {date:selected,parts:selectedParts,kind:'day' as const}
   for(let i=1;i<=84;i++){
     const date=shift(today,-i),d=days.get(date)
-    if(!ledger.checked?.[date] && (!d || (d.steps==null && d.rest==null && d.sleep==null && d.battery==null)))
+    // Loading just the seven step totals must not suppress the other daily checks.
+    const stepsOnly = ledger.steps?.[date] != null && d && Object.keys(d).every(k=>k==='date'||k==='steps')
+    if(!ledger.checked?.[date] && (!d || stepsOnly || (d.steps==null && d.rest==null && d.sleep==null && d.battery==null)))
       return {date,parts:missing(date,d,true),kind:'day' as const}
   }
 }

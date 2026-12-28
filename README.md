@@ -180,11 +180,13 @@ Pick a day from the calendar. The energy ring opens the Body Battery chart. The 
 
 For a quick first exploration, enable the demo, choose yesterday and open the bike ride. Drag the playback control across the route, then look at sleep on the following morning. Turn the demo off before adding personal data.
 
-### Hourly steps
+### Weekly steps
 
-On **Today**, select an hour in the 24-hour bar chart. Tap a bar, drag across it or use the arrow keys. The detail chart keeps the original resolution, down to one minute when recorded. Dots mark missing readings. A short coloured line means zero steps. Use **Trends** to compare daily totals.
+On **Today**, **Daily steps** shows one bar per calendar day from Monday to Sunday. Use the arrows to change weeks or return to this week. Tap a date for the exact count. The chart includes today’s running total. The average includes recorded zeroes and excludes missing and future days. A dash means no reading. **Trends** opens the history for the selected date.
 
-Garmin’s Personal API can provide only a daily counter for this metric. Puls stores observations of today’s counter during existing syncs. **Between syncs** shows changes between the first and last observations within the same hour. Uploads can be delayed. No steps are assigned across a gap between hours. **Activities** includes reported step counts from walks and runs that fit entirely within a clock hour, including pauses. These views stay separate to avoid counting the same steps twice.
+When Garmin is connected, Puls fills missing past days in the visible week with a request for daily steps only. It skips days with a known count and waits 24 hours before retrying an empty result. The normal live sync handles today.
+
+If timed measurements are available, open **Steps per hour** below the selected day. Select a bar for the original resolution, down to one minute when recorded. **Between syncs** in the detailed view shows only changes to the counter observed within the same hour. Uploads can be delayed. **Activities** shows eligible walks and runs that fit within a single hour. These views never contribute additional steps to the daily totals.
 
 For measured intervals, the file importer accepts time-stamped Garmin step chart JSON, epoch summaries and compatible monitoring FIT files, including inside a ZIP. Puls never spreads a daily count across hours or minutes. The demo uses synthetic minute readings.
 

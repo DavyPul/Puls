@@ -93,7 +93,7 @@ export function PanelView({ view }: { view: View }) {
     case 'checkin':
       return <CheckIn />
     case 'metric':
-      return <MetricReport k={view.key!} />
+      return <MetricReport k={view.key!} stepAnchor={view.key === 'steps' ? view.id : undefined} />
     case 'measures':
       return <Measures />
     case 'calendar':

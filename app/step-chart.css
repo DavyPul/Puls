@@ -120,3 +120,93 @@
   .stepReadout span { font-size: 13px }
   .stepColumns button > span { border-radius: 3px 3px 1px 1px }
 }
+
+/* Calendar-week chart. Each column is one large touch target, including its date. */
+.stepWeekNav, .stepDayInfo, .stepGoalKey {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.stepWeekNav {
+  padding: 4px;
+  margin: 16px 0;
+  background: color-mix(in srgb,var(--blue) 5%,var(--panel));
+  border: 1px solid var(--line);
+  border-radius: 15px;
+}
+.stepWeekNav strong { font-size: 15px; text-align: center; letter-spacing: -.02em }
+.stepWeekNav button {
+  flex: none; width: 42px; height: 40px; display: grid; place-items: center;
+  background: var(--soft); border-radius: 11px; color: var(--secondary);
+}
+.stepWeekNav button:enabled:hover { color: var(--blue); background: var(--hover) }
+.stepReturn { color: var(--blue); font-size: 13px; font-weight: 650; text-decoration: underline; text-underline-offset: 3px }
+.stepWeek > .stepHeadline { margin: 0; gap: 12px; justify-content: space-between }
+.stepWeek > .stepHeadline > div:last-child { text-align: right }
+.stepWeek > .stepHeadline > div:last-child b { color: var(--teal) }
+.stepWeekBars {
+  display: grid; grid-template-columns: repeat(7,minmax(0,1fr));
+  margin: 20px 0 0;
+  --column-height: clamp(120px,24cqi,202px);
+}
+.stepWeekBars > button {
+  display: flex; flex-direction: column; padding: 28px 0 7px; align-items: center;
+  border-radius: 12px; user-select: none;
+}
+.stepWeekBars > button:enabled:hover { background: color-mix(in srgb,var(--blue) 6%,transparent) }
+.stepWeekBars > button[aria-pressed=true] { background: color-mix(in srgb,var(--teal) 9%,transparent) }
+.stepWeekBars > button:focus-visible { outline-offset: -1px }
+.stepDayTrack {
+  position: relative; display: flex; align-items: flex-end; justify-content: center;
+  width: 100%; height: var(--column-height);
+  background: repeating-linear-gradient(to top, var(--line) 0 1px, transparent 1px 33.333%);
+}
+.stepDayFill {
+  width: 55%; max-width: 62px; min-height: 4px; z-index: 1;
+  background: linear-gradient(180deg,var(--blue),var(--steps-blue) 30%,var(--indigo));
+  border-radius: clamp(4px,1.35cqi,11px) clamp(4px,1.35cqi,11px) 2px 2px;
+}
+.stepWeekBars [aria-pressed=true] .stepDayFill {
+  background: linear-gradient(180deg,var(--mint),var(--teal));
+  box-shadow: 0 0 20px color-mix(in srgb,var(--teal) 16%,transparent);
+}
+.stepWeekBars [data-value=zero] .stepDayFill { min-height: 2px }
+.stepWeekBars :is([data-value=missing],[data-value=future]) .stepDayFill { display: none }
+.stepWeekBars [data-value=missing] .stepDayTrack b { color: var(--muted) }
+.stepDayTrack b {
+  position: absolute; z-index: 2; padding: 0 2px; margin-bottom: 6px; border-radius: 4px;
+  font-size: clamp(10px,2.85cqi,14px); font-weight: 700; line-height: 1.4;
+  color: var(--secondary); letter-spacing: -.025em;
+  background-color: var(--panel);
+}
+.stepDayTick { margin-top: 9px; font-size: 13px; color: var(--sub); text-transform: capitalize }
+.stepDayTick b { font-weight: 650; color: var(--white) }
+.stepWeekBars [aria-pressed=true] :is(.stepDayTrack b,.stepDayTick,.stepDayTick b) { color: var(--teal); font-weight: 800 }
+.stepGoalKey { justify-content: flex-end; gap: 6px; font-size: 12px; color: var(--sub); margin-top: 6px }
+.stepGoalLine, .stepGoalKey i { display: block; border-top: 1px dashed var(--orange) }
+.stepGoalLine { position: absolute; width: 100%; opacity: .8 }
+.stepGoalKey i { width: 19px }
+.stepDayInfo {
+  border-radius: 14px; padding: 11px 14px; background: color-mix(in srgb,var(--teal) 6%,var(--panel));
+  margin-top: 14px; border: 1px solid var(--line); flex-wrap: wrap;
+}
+.stepDayInfo > div { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 15px }
+.stepDayInfo span { font-size: 14px; font-weight: 550 }
+.stepDayInfo span::first-letter { text-transform: uppercase }
+.stepDayInfo strong { color: var(--teal); font-size: 16px }
+.stepDayInfo .stepToggle { margin: 0 }
+.stepWeek > .stepModal { margin-top: 12px }
+@container (max-width: 480px) {
+  .stepWeekNav strong { font-size: 13px }
+  .stepWeek > .stepHeadline { gap: 6px }
+  .stepWeek > .stepHeadline small { font-size: 11px }
+  .stepWeek > .stepHeadline > div { max-width: 35% }
+  .stepWeek > .stepHeadline b { font-size: clamp(16px,5cqi,23px) }
+  .stepWeekBars > button { border-radius: 8px }
+  .stepDayTick { display: grid; font-size: 12px; gap: 2px }
+  .stepDayInfo > div { display: grid }
+  .stepDayInfo { padding: 9px 10px }
+  .stepDayInfo .stepToggle { padding-inline: 8px; font-size: 12px; gap: 3px }
+  .stepWeek > .stepModal { padding: 12px 6px }
+}
