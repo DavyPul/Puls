@@ -2,17 +2,18 @@ import { POST } from './route.js'
 import { POST as storage } from './cloud.js'
 import { strict as assert } from 'node:assert'
 const origin = 'https://cadans.example.test'
-function sync(key, file, cursor, metric) {
+function sync(key, file, cursor, metric, live=false) {
   return POST(
     new Request(origin + '/api/garmin', {
       method: 'POST',
       headers: {
         origin,
         'x-cadans': 'sync',
+        Accept: live ? 'application/x-ndjson' : 'application/json',
         'content-type': 'application/json',
         'oai-authenticated-user-email': 'mobile@example.test',
       },
-      body: JSON.stringify({ date: '2026-12-19', days: metric === 'sleep' || metric === 'delta' ? 1 : metric ? 365 : 7, key, file, cursor, metric, parts:metric==='delta'?['summary','energy']:undefined }),
+      body: JSON.stringify({ date: '2026-12-19', days: metric === 'sleep' || metric === 'delta' ? 1 : metric ? 365 : 7, key, file, cursor, metric, parts:metric==='delta'?(live?['summary','energy','activities']:['summary','energy']):undefined }),
     }),
   )
 }
@@ -44,6 +45,29 @@ const applicationTest = {
     assert.equal(update.data.days[0].steps,2026)
     assert.equal(update.data.days[0].sleep,undefined)
     assert.equal(update.data.days[0].fitnessAge,undefined)
+    // Exercise the same endpoints as today's live sync. The summary (52)
+    // has no measurement time, while the last actual reading (45) is stale.
+    const realNow = Date.now
+    try {
+      const fetched = Date.parse('2026-12-19T10:30:00Z')
+      Date.now = () => fetched
+      const live = await sync('fixture-normal',undefined,undefined,'delta')
+      assert.equal(live.status,200)
+      const {data:{days:[today]}} = await live.json()
+      assert.equal(today.battery,52)
+      assert.equal(today.batteryAt,undefined)
+      assert.deepEqual(today.batterySummary,{value:52,receivedAt:fetched})
+      assert.deepEqual(today.batterySample,{value:45,at:Date.parse('2026-12-19T07:13:00Z')})
+      const streamed = await sync('fixture-normal',undefined,undefined,'delta',true)
+      assert.equal(streamed.headers.get('Content-Type'),'application/x-ndjson')
+      const chunks = (await streamed.text()).split('\n').map(s=>JSON.parse(s))
+      assert.equal(chunks.length,2)
+      assert.equal(chunks[0].battery,52)
+      assert.deepEqual(chunks[0].batterySample,today.batterySample)
+      assert.equal(chunks[0].steps,undefined)
+      assert.deepEqual(chunks[1].data.days,[today])
+      assert.deepEqual(chunks[1].data.acts.map(a=>[a.garminId,a.date]),[['618','2026-12-18']])
+    } finally { Date.now = realNow }
     const night = await sync('fixture-normal', undefined, undefined, 'sleep')
     assert.equal(night.status, 200)
     const {days:[d]} = await night.json()

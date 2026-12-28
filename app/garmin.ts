@@ -111,6 +111,24 @@ function garminNight(o: Row): SleepTimeline | undefined {
   const useOffset = Number.isInteger(offset) && offset>=-720 && offset<=840 && minutes.every(n=>n===offset)
   return {source:'garmin',segments,...(useOffset?{offsetMinutes:offset}:{})}
 }
+function summaryValue(o: Row) {
+  for (const raw of [o.bodyBatteryMostRecentValue, objectFields(o.bodyBattery).latestValue]) {
+    const value = pos(raw,100)
+    if (value != null && value >= 1) return value
+  }
+}
+
+// Only the current day's explicit latest value from a live summary endpoint
+// has retrieval provenance. Files and end-of-day totals never acquire it.
+export function liveBatterySummary(payload: unknown, date: string, receivedAt: number) {
+  if (date !== localStamp(receivedAt).slice(0,10)) return
+  for (const row of garminRows(payload)) {
+    if (dateFrom(row.calendarDate ?? row.CalendarDate ?? row.date ?? row.summaryDate) !== date) continue
+    const value = summaryValue(row)
+    if (value != null) return { value, receivedAt }
+  }
+}
+
 function latestEnergy(o:Row) {
   let batteryAt=0,battery:number|undefined
   const points=o.bodyBatteryValuesArray
@@ -137,7 +155,7 @@ function series(o: Row, battery: boolean, stress = false) {
     if (!Array.isArray(point) || (battery&&typeof point[1]==='string'&&/MISSING|INVALID|UNMEASUR|UNKNOWN|NO_DATA|OFF_BODY|NOT_WORN/i.test(point[1]))) continue
     const t = instant(point[0]),
       v = pos(battery ? (point.length>=3 ? point[2] : point[1]) : point[1], battery || stress ? 100 : 260)
-    if (!Number.isFinite(t) || v == null || (!stress && !v)) continue
+    if (!Number.isFinite(t) || v == null || (!stress && !v) || (battery && t > Date.now()+60000)) continue
     let idx = Math.floor((t - origin) / 600000)
     if (!Number.isFinite(idx)) {
       const [h, m] = new Date(t)
@@ -242,15 +260,8 @@ export function dayRead(r: Row): Day | undefined {
       pos(b.atWakeTime ?? b.atWakeTimeValue ?? b.wakeTimeValue ?? o.bodyBatteryAtWakeTime, 100) || undefined,
     peakBattery: pos(b.highestValue ?? b.maxValue ?? o.bodyBatteryHighestValue, 100) || undefined,
     lowBattery: pos(b.lowestValue ?? b.minValue ?? o.bodyBatteryLowestValue, 100) || undefined,
-    battery: current?.battery ?? (
-      pos(
-        b.latestValue ??
-          b.endOfDayValue ??
-          o.bodyBatteryMostRecentValue ??
-          o.bodyBatteryEndOfDayValue ??
-          o.bodyBattery,
-        100,
-      ) || undefined),
+    battery: current?.battery ?? summaryValue(o) ??
+      (pos(b.endOfDayValue ?? o.bodyBatteryEndOfDayValue ?? o.bodyBattery, 100) || undefined),
     charged: pos(b.chargedValue ?? o.bodyBatteryChargedValue ?? o.charged),
     drained: pos(b.drainedValue ?? o.bodyBatteryDrainedValue ?? o.drained),
     vo2: r.cycling === true ? maxOxygen(r) : maxOxygen(bike),

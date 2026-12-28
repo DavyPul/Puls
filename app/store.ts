@@ -1,3 +1,4 @@
+import { liveFormat } from './live-sync'
 import { initial, type Data, type Pref, type Key } from './core'
 export type Archive = { next: number | null; seen: number; skipped: number; updated: string; tail?: string }
 export type Saved = {
@@ -79,10 +80,10 @@ export class SiteSessionExpired extends Error {
 }
 
 export class GarminError extends Error {constructor(public status:number,message:string){super(message)}}
-export async function remote(key: string, date: string, days: number, file?: string, cursor?: number, metric?: 'vo2' | 'sleep' | 'delta' | 'steps',parts?:import('./delta').Part[]) {
+export async function remote(key: string, date: string, days: number, file?: string, cursor?: number, metric?: 'vo2' | 'sleep' | 'delta' | 'steps',parts?:import('./delta').Part[], live=false) {
   const res = await fetch('/api/garmin', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-Cadans': 'sync' },
+    headers: { 'Content-Type': 'application/json', 'X-Cadans': 'sync', Accept: live ? liveFormat : 'application/json' },
     cache: 'no-store',
     credentials: 'same-origin',
     redirect: 'manual',

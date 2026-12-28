@@ -7,6 +7,8 @@ import { asTime } from './health'
 import {clockTime} from './device'
 import { level } from './insights'
 import { shortTime, sessionWeek } from './overview'
+import { batteryPoint, fromSummary } from './body-battery'
+import { BatterySource, overviewLabel } from './battery-source'
 import { energyPoints } from './energy-orb'
 import { CoachLink } from './dashboard'
 import { Curve, Meter } from './visuals'
@@ -26,7 +28,8 @@ export function EnergyToday(){
   const [picked,pick]=useState<number>()
   const last=readings.at(-1)
   const list=(day.energy??[]).slice(0,last==null?0:last.t/10+1).map(v=>v??undefined)
-  if(day.batteryAt && list.length && current!=null)list[list.length-1]=current
+  const point=batteryPoint(day)
+  if(point && list.length)list[list.length-1]=point.value
   const compare=day.wakeBattery!=null && current!=null
   const change=compare?current!-day.wakeBattery!:undefined
   const text=change==null?'Bekijk de duur en de fasen van je laatste nacht.':change===0?'Je batterij staat even hoog als bij het opstaan.':
@@ -35,12 +38,13 @@ export function EnergyToday(){
     <div className="detailPrimary">
       <div className="row detailNumber">
         <b>{number(current)}<small> / 100</small></b>
-        {current!=null?<span>Laatste waarde<strong>{day.batteryAt?clockTime(day.batteryAt):last&&last.v===current&&day.battery==null?'Rond '+asTime(last.t):label(day.date)}</strong></span>:
+        {current!=null?<span>Laatste waarde<strong>{fromSummary(day)?overviewLabel():day.batteryAt?clockTime(day.batteryAt):last&&last.v===current&&day.battery==null?'Rond '+asTime(last.t):label(day.date)}</strong></span>:
           <button className="link" onClick={()=>open('connect')}>Garmin Connect</button>}
       </div>
       <div className="box pad energyChart">
         <h3>Je energie sinds middernacht</h3>
-        {list.length?<Curve list={list} color="var(--mint)" tone="energy" domain={[0,100]} ticks={list.map((_,i)=>i===list.length-1&&day.batteryAt?clockTime(day.batteryAt):asTime(i*10))}
+        <BatterySource day={day}/>
+        {list.length?<Curve list={list} color="var(--mint)" tone="energy" domain={[0,100]} ticks={list.map((_,i)=>i===list.length-1&&point?clockTime(point.at):asTime(i*10))}
           format={v=>number(v)+' / 100'} selected={picked} onSelect={pick}/>:<>
           <p>Voor deze dag heeft Garmin nog geen meetpunten per tijdstip gedeeld.</p>
           <button className="link" onClick={()=>open('connect')}>Garmin en data</button>

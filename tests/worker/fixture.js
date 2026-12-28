@@ -10,6 +10,11 @@ const garminFixture = {
       return new Response('fixture-bearer')
     }
     if (authorization !== 'Bearer fixture-bearer') return new Response(null, { status: 401 })
+    if (url.pathname.endsWith('/search/activities') && url.searchParams.get('startDate') === '2026-12-12' &&
+        url.searchParams.get('endDate') === '2026-12-19') {
+      return Response.json([{startTimeLocal:'2026-12-18 17:20:00',activityId:618,
+        activityType:{typeKey:'walking'},duration:1010}])
+    }
     if (url.pathname.endsWith('/search/activities') && !url.searchParams.has('startDate')) {
       if (url.searchParams.get('start') !== '0') return Response.json([])
       return Response.json([

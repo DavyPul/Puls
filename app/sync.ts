@@ -1,6 +1,9 @@
 import { combine, type Data, empty, shift } from './core'
-import { parseGarmin, validDate, garminRows } from './garmin'
-import {parts,type Part} from './delta'
+import { parseGarmin, validDate, garminRows, liveBatterySummary } from './garmin'
+import { batteryFirst, liveFormat } from './live-sync'
+import { batteryPoint, staleTimeline } from './body-battery'
+import { localStamp } from './sleep-timeline'
+import {parts,recentActivityStart,type Part} from './delta'
 import { stepCount } from './steps'
 const base = 'https://personal.connectapi.garmin.com'
 const privacy = {
@@ -239,6 +242,10 @@ export async function sync(request: Request) {
     let all: Data = empty,
       stopped = 0,
       ok = 0
+    const today = end === localStamp(Date.now()).slice(0,10)
+    const activitySearch = '/activitylist-service/activities/search/activities'
+    const primarySummary = '/usersummary-service/usersummary/daily?calendarDate=' + end
+    const summaries = '/usersummary-service/v2/dailysummaries'
     async function get(name: string, path: string) {
       if (stopped) return 0
       try {
@@ -257,7 +264,14 @@ export async function sync(request: Request) {
         const obj = await r.json()
         const payload=name==='weging'?garminRows(obj).sort((a,b)=>String(a.timestampGMT??'').localeCompare(String(b.timestampGMT??''))):obj
         const parsed = path === nightPath ? readNight(obj) : parseGarmin(payload)
-        all = combine(all, parsed)
+        if (today && (path === primarySummary || path.startsWith(summaries+'?')) &&
+            !all.days.find(d => d.date === end)?.batterySummary) {
+          const day = parsed.days.find(d => d.date === end)
+          const summary = liveBatterySummary(payload, end, Date.now())
+          if (day && summary) day.batterySummary = summary
+        }
+        // The wider activity window must never introduce unrelated daily metrics.
+        all = combine(all, path.startsWith(activitySearch) ? { days:[], acts:parsed.acts } : parsed)
         ok++
         return garminRows(obj).length
       } catch (error) {
@@ -268,82 +282,98 @@ export async function sync(request: Request) {
     }
     const delta=input?.metric==='delta'
     const wants=(name:Part)=>!delta||input?.parts?.includes(name)
+    // Garmin filters by the activity start, not the date it was approved.
+    // Only expand the activity search on today's delta. Historical jobs and
+    // all health metrics retain their exact date ranges.
+    const activityStart = delta && today && wants('activities') ? recentActivityStart(end) : start
+    const activityQuery = '?startDate=' + activityStart + '&endDate=' + end
+    // Read the two Body Battery sources first. The remaining Garmin calls can
+    // take several seconds, especially when an activity import is in progress.
     await Promise.all([
-      wants('summary')&&get('laatste dag', '/usersummary-service/usersummary/daily?calendarDate=' + end),
-      wants('oxygen')&&get('VO₂max', '/metrics-service/metrics/maxmet/daily/' + start + '/' + end),
+      wants('summary') && get('laatste dag', primarySummary),
+      wants('energy') && get('energieverloop',
+        '/wellness-service/wellness/bodyBattery/reports/daily?startDate='+end+'&endDate='+end),
     ])
-    await Promise.all([
-      wants('heart')&&get('hartslagverloop', '/wellness-service/wellness/dailyHeartRate?date=' + end),
-      wants('energy')&&get(
-        'energieverloop',
-        '/wellness-service/wellness/bodyBattery/reports/daily?startDate=' +
-          end +
-          '&endDate=' +
-          end,
-      ),
-    ])
-    if(delta){
+    if (delta && wants('summary')) {
+      const d = all.days.find(d=>d.date===end)
+      const needLatest = today && wants('energy') && !d?.batterySummary &&
+        staleTimeline(batteryPoint(d)?.at,Date.now())
+      if (d?.steps==null || d.battery==null || needLatest)
+        await get('dagoverzicht',summaries+query)
+    }
+    const current = all.days.find(d=>d.date===end)
+    if (today && current?.battery != null && wants('summary') && wants('energy') &&
+        h.get('accept') === liveFormat) return batteryFirst(current,finish,privacy)
+    return await finish()
+
+    async function finish(): Promise<Response> {
       await Promise.all([
-        wants('night')&&get('nachtdetails',nightPath),
-        wants('hrv')&&get('HRV','/hrv-service/hrv/'+end),
-        wants('weight')&&get('weging','/weight-service/weight/all/'+end+'/'+end),
-        wants('ox')&&get('zuurstof','/wellness-service/wellness/daily/spo2acclimation/'+end),
-        wants('water')&&get('vocht','/usersummary-service/stats/hydration/daily/'+end+'/'+end)
+        wants('oxygen')&&get('VO₂max', '/metrics-service/metrics/maxmet/daily/' + start + '/' + end),
+        wants('heart')&&get('hartslagverloop', '/wellness-service/wellness/dailyHeartRate?date=' + end),
       ])
-      const d=all.days.find(d=>d.date===end)
-      if(wants('hrv') && !d?.hrv && warnings.has('HRV'))
-        await get('HRV-overzicht','/hrv-service/hrv/daily/'+end+'/'+end)
-      if(wants('summary') && (d?.steps==null || d.battery==null))
-        await get('dagoverzicht','/usersummary-service/v2/dailysummaries'+query)
+      if(delta){
+        await Promise.all([
+          wants('night')&&get('nachtdetails',nightPath),
+          wants('hrv')&&get('HRV','/hrv-service/hrv/'+end),
+          wants('weight')&&get('weging','/weight-service/weight/all/'+end+'/'+end),
+          wants('ox')&&get('zuurstof','/wellness-service/wellness/daily/spo2acclimation/'+end),
+          wants('water')&&get('vocht','/usersummary-service/stats/hydration/daily/'+end+'/'+end)
+        ])
+        const d=all.days.find(d=>d.date===end)
+        if(wants('hrv') && !d?.hrv && warnings.has('HRV'))
+          await get('HRV-overzicht','/hrv-service/hrv/daily/'+end+'/'+end)
+      }
+      for (let offset = 0; !delta && offset < n && !stopped; offset += 28) {
+        const b = shift(end, -offset),
+          a = shift(b, 1 - Math.min(28, n - offset)),
+          q = '?startDate=' + a + '&endDate=' + b
+        await Promise.all([
+          get('dagoverzicht', summaries + q),
+          get('slaap', '/sleep-service/sleep/dailySleepSummariesByDate' + q),
+          get('HRV', '/hrv-service/hrv/daily/' + a + '/' + b),
+          get('stappen', '/usersummary-service/stats/steps/daily/' + a + '/' + b),
+        ])
+      }
+      for (let i = 0; wants('activities') && i < 6 && !stopped; i++) {
+        const count = await get(
+          'activiteiten',
+          activitySearch + activityQuery +
+            '&limit=100&start=' +
+            i * 100 +
+            '&excludeChildren=false',
+        )
+        if (count < 100) break
+        if (i === 5) warnings.add('kies Alle activiteiten ophalen om je historiek aan te vullen')
+      }
+      // Supplement the selected date only. Calling the detail service 84 times would exhaust the budget.
+      const night = all.days.find(d => d.date === end)
+      if (!delta && !stopped && (night?.temp == null || night.sleepStart == null || night.sleepEnd == null || !night.sleepTimeline))
+        await get('nachtdetails', nightPath)
+      // A single optional daily reading. Never let a missing feature prevent a normal sync.
+      if (wants('age') && !stopped && (ok||delta) && !night?.fitnessAge) {
+        try {
+          const response = await upstream('/fitnessage-service/fitnessage/v2/' + end, auth)
+          if(response.ok)ok++
+          if(response.ok && response.status!==204) {
+            const raw=await response.json()
+            const record=garminRows(raw)[0]
+            if (record && (!record.calendarDate || record.calendarDate===end)) {
+              const age=parseGarmin({calendarDate:end,fitnessAge:record.fitnessAge,
+                achievableFitnessAge:record.achievableFitnessAge})
+              if(age.days[0]?.fitnessAge) all=combine(all,age)
+            }
+          } else if(response.status===429) {stopped=429;warnings.add('fitnessleeftijd')}
+        } catch { warnings.add('fitnessleeftijd') }
+      }
+      if (!ok || (stopped && !(all.days.length + all.acts.length)))
+        return unavailable(stage, stopped || firstProblem || 'PROCESS')
+      if (stopped) warnings.add(stopped === 429 ? 'Garmin-limiet bereikt' : 'toegang onderbroken')
+      if (delta) all = {
+        days: all.days.filter(d=>d.date===end),
+        acts: wants('activities') ? all.acts.filter(a=>a.date>=activityStart && a.date<=end) : [],
+      }
+      return Response.json({ data: all, warnings: [...warnings] }, { headers: privacy })
     }
-    for (let offset = 0; !delta && offset < n && !stopped; offset += 28) {
-      const b = shift(end, -offset),
-        a = shift(b, 1 - Math.min(28, n - offset)),
-        q = '?startDate=' + a + '&endDate=' + b
-      await Promise.all([
-        get('dagoverzicht', '/usersummary-service/v2/dailysummaries' + q),
-        get('slaap', '/sleep-service/sleep/dailySleepSummariesByDate' + q),
-        get('HRV', '/hrv-service/hrv/daily/' + a + '/' + b),
-        get('stappen', '/usersummary-service/stats/steps/daily/' + a + '/' + b),
-      ])
-    }
-    for (let i = 0; wants('activities') && i < 6 && !stopped; i++) {
-      const count = await get(
-        'activiteiten',
-        '/activitylist-service/activities/search/activities' +
-          query +
-          '&limit=100&start=' +
-          i * 100 +
-          '&excludeChildren=false',
-      )
-      if (count < 100) break
-      if (i === 5) warnings.add('kies Alle activiteiten ophalen om je historiek aan te vullen')
-    }
-    // Supplement the selected date only. Calling the detail service 84 times would exhaust the budget.
-    const night = all.days.find(d => d.date === end)
-    if (!delta && !stopped && (night?.temp == null || night.sleepStart == null || night.sleepEnd == null || !night.sleepTimeline))
-      await get('nachtdetails', nightPath)
-    // A single optional daily reading. Never let a missing feature prevent a normal sync.
-    if (wants('age') && !stopped && (ok||delta) && !night?.fitnessAge) {
-      try {
-        const response = await upstream('/fitnessage-service/fitnessage/v2/' + end, auth)
-        if(response.ok)ok++
-        if(response.ok && response.status!==204) {
-          const raw=await response.json()
-          const record=garminRows(raw)[0]
-          if (record && (!record.calendarDate || record.calendarDate===end)) {
-            const age=parseGarmin({calendarDate:end,fitnessAge:record.fitnessAge,
-              achievableFitnessAge:record.achievableFitnessAge})
-            if(age.days[0]?.fitnessAge) all=combine(all,age)
-          }
-        } else if(response.status===429) {stopped=429;warnings.add('fitnessleeftijd')}
-      } catch { warnings.add('fitnessleeftijd') }
-    }
-    if (!ok || (stopped && !(all.days.length + all.acts.length)))
-      return unavailable(stage, stopped || firstProblem || 'PROCESS')
-    if (stopped) warnings.add(stopped === 429 ? 'Garmin-limiet bereikt' : 'toegang onderbroken')
-    if(delta)all={days:all.days.filter(d=>d.date===end),acts:all.acts.filter(a=>a.date===end)}
-    return Response.json({ data: all, warnings: [...warnings] }, { headers: privacy })
   } catch (error) {
     return unavailable(stage, problem(error))
   }

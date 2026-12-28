@@ -1,3 +1,4 @@
+import { batteryUpdate, type BatteryPoint, type BatterySummary } from './body-battery'
 import { mergeChecks, mergeIntervals, type StepCheck, type StepInterval } from './steps'
 import {lang,locale} from './locale'
 import type { SleepTimeline } from './sleep-timeline'
@@ -45,6 +46,8 @@ export type DailyExtras = {
   scale?: Scale
   hrvReadings?: {at:number;value:number}[]
   batteryAt?: number
+  batterySummary?: BatterySummary
+  batterySample?: BatteryPoint
   cirqa?: import('./device').Charge
   fitnessAge?: number
   ageGoal?: number
@@ -309,12 +312,7 @@ export function combine(original: Data, inc: Data) {
       merged.sleepStart=old.sleepStart
       merged.sleepEnd=old.sleepEnd
     }
-    // A summary without a measurement time must not overwrite a newer sample.
-    if(old?.batteryAt && (!d.batteryAt || d.batteryAt<old.batteryAt)) {
-      merged.battery=old.battery
-      merged.batteryAt=old.batteryAt
-      if(old.energy)merged.energy=old.energy
-    }
+    Object.assign(merged, batteryUpdate(old,d))
     if(old?.cirqa && old.cirqa.at>(d.cirqa?.at??0))merged.cirqa=old.cirqa
     days.set(d.date,merged)
   }

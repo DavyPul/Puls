@@ -16,6 +16,7 @@ const lifts = z.array(z.object({
   reps: z.number().int().nonnegative().max(100000).optional(),
 })).max(2000).optional()
 const instant = z.number().refine(validInstant)
+const batteryValue = z.number().min(1).max(100)
 const offset = z.number().int().min(-720).max(840)
 const count = z.number().int().min(0).max(1_000_000)
 const stepInterval = z.tuple([z.number(), z.number(), count, offset]).refine(validInterval)
@@ -39,6 +40,9 @@ export const backupSchema = z.object({
       hrvReadings:z.array(z.object({at:instant,value:z.number().min(1).max(600)}).strict()).max(600).optional(),
       scale:z.object({weightKg:z.number().positive().max(600),heightCm:z.number().min(50).max(260).optional(),bodyWater:z.number().positive().max(100).optional(),muscleKg:z.number().positive().max(600).optional(),boneKg:z.number().positive().max(100).optional(),fatPercent:z.number().positive().max(100).optional(),bmi:n}).strict().optional(),
       batteryAt:n,cirqa:charge,
+      batterySummary:z.object({value:batteryValue,receivedAt:instant,preferThrough:instant.optional()}).strict()
+        .refine(s=>s.preferThrough==null || s.preferThrough<s.receivedAt).optional(),
+      batterySample:z.object({value:batteryValue,at:instant}).strict().optional(),
       sleepStart: minute, sleepEnd: minute, goalWake: minute,
       sleepTimeline:sleepTimeline.optional(),
       awakeCount:z.number().int().min(0).max(1440).optional(),

@@ -32,12 +32,13 @@ import {
 } from './core'
 import { healthTabs, type HealthTab, type HealthPatch, type Context, type Page, type View, AppContext } from './context'
 import { CloudLink, useCloud } from './cloud'
+import { watchReturns, RefreshQueue } from './live-refresh'
+import { readLiveSync } from './live-sync'
 import { PullRefresh } from './use-refresh'
 import { observeSteps } from './steps'
 import { newStepDays, stepGap } from './step-week'
-import {gap,hasTrack,nextDetail,selectParts} from './delta'
+import {gap,hasTrack,mergeLive,nextDetail,selectParts} from './delta'
 import {GarminError} from './store'
-import {clockTime} from './device'
 import {locale} from './locale'
 import { withMeasurements } from './overview'
 import { ThemeToggle } from './theme'
@@ -234,6 +235,11 @@ export default function Puls({ signInPath }: { signInPath: string }) {
       progress('')
     }
   }
+  function showBattery(d:Data['days'][number]) {
+    // The full delta is merged again on completion. Its general sync time
+    // must not change until the rest of the response has arrived.
+    set(s=>({...s,real:combine(s.real,{days:[d],acts:[]})}))
+  }
   async function request(k = '', keep = false, n = 1, end = today) {
     if(n===1 && !k && end===today)return refreshLive(true)
     if(n===1 && k)n=7
@@ -247,8 +253,9 @@ export default function Puls({ signInPath }: { signInPath: string }) {
     progress('Garmin wordt bijgewerkt…')
     try {
       const full = n === 0
-      const response = await remote(key, end, full ? 84 : n),
-        result = (await response.json()) as { data: Data; warnings: string[] }
+      const live = !k.trim() && !demo && end === isToday()
+      const response = await remote(key, end, full ? 84 : n, undefined, undefined, undefined, undefined, live)
+      const result = await readLiveSync(response,end,d=>{if(live && key===session.current)showBattery(d)})
       setExpired(false)
       session.current = key
       lastAuto.current=Date.now()
@@ -356,6 +363,7 @@ export default function Puls({ signInPath }: { signInPath: string }) {
     }
   }
   const backfill=useRef(false), cooldown=useRef(0), lastAuto=useRef(0)
+  const queue=useRef(new RefreshQueue())
   const [syncIssue,issue]=useState('')
   const [pending,setPending]=useState('')
   function throttle(err:unknown) {
@@ -365,13 +373,16 @@ export default function Puls({ signInPath }: { signInPath: string }) {
     }
   }
   async function refreshLive(manual=false){
-    if(working.current||expired)return
+    if(expired)return
     if(!session.current||demo){if(manual)open('connect');return}
-    if(Date.now()<cooldown.current){if(manual)toast(syncIssue||'Garmin vraagt even te wachten.');return}
-    if(!manual&&Date.now()-lastAuto.current<1200)return
+    if(!queue.current.request(working.current,cooldown.current,Date.now())){
+      if(manual&&!working.current)toast(syncIssue||'Garmin vraagt even te wachten.')
+      return
+    }
     lastAuto.current=Date.now()
     const end=isToday()
     if(today!==end){dayChange(end);if(date===today)dateChange(end)}
+    if(manual && page==='Vandaag' && !panel && date!==end)dateChange(end)
     const key=session.current
     working.current=true
     progress('Garmin synchroniseren…')
@@ -379,22 +390,23 @@ export default function Puls({ signInPath }: { signInPath: string }) {
       const cached=real.days.find(d=>d.date===end)
       const wanted=selectParts(cached,true).filter(p=>!['night','hrv','age'].includes(p)||!cached?.sleep||
         Date.now()-(state.ledger?.sleep?.[end]??0)>3*3600000)
-      const res=await remote(key,end,1,undefined,undefined,'delta',wanted)
-      const {data:patchData,warnings}=await res.json() as {data:Data;warnings:string[]}
-      const measured=patchData.days[0]
+      const res=await remote(key,end,1,undefined,undefined,'delta',wanted,true)
+      const {data:patchData,warnings}=await readLiveSync(res,end,d=>{
+        if(key===session.current)showBattery(d)
+      })
+      if(key!==session.current)return
+      const measured=patchData.days.find(d=>d.date===end)
       const now=Date.now()
       const prev=last && Number.isFinite(Date.parse(last))?iso(new Date(last)):end
       const limited=warnings.includes('Garmin-limiet bereikt')||warnings.includes('toegang onderbroken')
       if(limited)cooldown.current=now+180000
       const problems=warnings.filter(w=>!['weging','vocht','zuurstof','HRV','fitnessleeftijd','nachtdetails'].includes(w))
       const message=limited?'Garmin vraagt een pauze.':problems.length?'Onvolledig · '+problems.join(', '):
-        !measured?'Vandaag nog geen metingen ontvangen.':!measured.battery?'Geen nieuwe Body Battery ontvangen.':
-        measured.batteryAt && now-measured.batteryAt>3600000?
-          'Body Battery van '+clockTime(measured.batteryAt)+'. Synchroniseer je Garmin met Connect.':''
+        !measured?'Vandaag nog geen metingen ontvangen.':!measured.battery?'Geen nieuwe Body Battery ontvangen.':''
       issue(message)
       set(s=>{
         const ledger=s.ledger??{}
-        return {...s,real:combine(s.real,observeSteps(patchData, new Date(now))),last:measured&&!limited?new Date(now).toISOString():s.last,
+        return {...s,real:mergeLive(s.real,observeSteps(patchData, new Date(now)),end),last:measured&&!limited?new Date(now).toISOString():s.last,
           ledger:{...ledger,through:ledger.through??prev,
             sleep:wanted.includes('night')&&!warnings.includes('nachtdetails')&&!limited?
               {...ledger.sleep,[end]:now}:ledger.sleep}}
@@ -593,31 +605,30 @@ export default function Puls({ signInPath }: { signInPath: string }) {
   useEffect(() => {
     if (ready && !hidden) save(state).catch(() => noStorage(true))
   }, [state, ready, hidden])
-  const syncOnWake = useEffectEvent(()=>{
+  const syncOnWake = useEffectEvent((reason:'start'|'return'|'timer'|'retry')=>{
     if(document.hidden)return
     const current=isToday()
     if(current!==today){if(date===today)dateChange(current);dayChange(current)}
-    if(!demo && !expired && session.current && navigator.onLine)void refreshLive()
-  })
-  const timerSync=useEffectEvent(()=>{
-    if(today!==isToday()||Date.now()-lastAuto.current>=300000)syncOnWake()
+    if(reason==='return' && page==='Vandaag' && !panel && date!==current)dateChange(current)
+    if(demo || expired || !session.current || !navigator.onLine)return
+    // Connecting Garmin already fetched today's data. This guard only applies
+    // when the effect is installed, never when returning from another app.
+    if(reason==='start' && Date.now()-lastAuto.current<1200)return
+    if(reason==='timer' && !queue.current.pending && today===current && Date.now()-lastAuto.current<300000)return
+    if(reason==='retry' && !queue.current.pending)return
+    void refreshLive()
   })
   useEffect(()=>{
     if(!ready)return
-    syncOnWake()
-    const wake=()=>syncOnWake()
-    const show=(event:PageTransitionEvent)=>{if(event.persisted)wake()}
-    const timer=window.setInterval(()=>timerSync(),60000)
-    window.addEventListener('pageshow',show)
-    window.addEventListener('online',wake)
-    document.addEventListener('visibilitychange',wake)
-    return ()=>{
-      clearInterval(timer)
-      document.removeEventListener('visibilitychange',wake)
-      window.removeEventListener('online',wake)
-      window.removeEventListener('pageshow',show)
-    }
+    if(demo || !connected)queue.current.pending=false
+    syncOnWake('start')
+    const stop=watchReturns(window,document,()=>syncOnWake('return'))
+    const timer=window.setInterval(()=>syncOnWake('timer'),60000)
+    return ()=>{clearInterval(timer);stop()}
   },[ready,demo,connected])
+  useEffect(()=>{
+    if(ready && !busy && !expired)syncOnWake('retry')
+  },[ready,busy,expired])
   useEffect(() => {
     if (!info) return
     const id = setTimeout(() => toast(''), 7300)
@@ -778,7 +789,7 @@ export default function Puls({ signInPath }: { signInPath: string }) {
             <Database size={16}/> {cloud.enabled ? cloud.dirty ? 'Opslag in afwachting' : 'Opslag online' : 'Online opslag'}
           </button>
           <button onClick={() => open('settings')}>
-            <Settings size={16} /> Instellingen · Puls v21
+            <Settings size={16} /> Instellingen · Puls v24
           </button>
         </footer>
       </main>

@@ -12,6 +12,8 @@ html,body{overscroll-behavior-y:contain}
 .syncStrip b{font-size:.92rem;font-weight:650;text-align:left}
 .syncStrip small{margin-left:auto;font-size:.84rem;text-align:right;color:var(--sub)}
 .syncStrip svg{color:var(--mint)}
+.batterySource{display:flex;flex-direction:column;align-items:center;gap:2px;color:var(--sub);font-variant-numeric:tabular-nums;font-size:.875rem;line-height:1.45;text-align:center;padding:8px 0}
+.batterySource b{color:var(--label)}
 .syncIssue{font-size:.875rem;color:var(--orange);padding:8px 0}
 .pullPill{display:flex;align-items:center;justify-content:center;gap:7px;min-height:46px;min-width:44px;font-weight:650;border-radius:14px;background:var(--panel);border:1px solid var(--line);color:var(--label)}
 .syncStrip:hover,.featured:hover{border-color:var(--green);filter:brightness(1.09)}

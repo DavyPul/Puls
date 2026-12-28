@@ -1,3 +1,4 @@
+import { batteryUpdate, batteryPoint } from './body-battery'
 import { mergeChecks, mergeIntervals } from './steps'
 import { sortActs, initial, type Activity, type Data, type Day, type Key, type Pref } from './core'
 
@@ -62,14 +63,9 @@ function alignSamples(local:Day,remote:Day,base?:Day):[Day,Day]{
     // over an interval corrected on the remote device.
     patch.stepIntervals = mergeIntervals(remote.stepIntervals, local.stepIntervals, base?.stepIntervals)
   }
-  const a=local.batteryAt??0,b=remote.batteryAt??0
-  if(a!==b) {
-    const day=a>b?local:remote
-    if(day.battery!=null) {
-      patch.batteryAt=day.batteryAt
-      patch.battery=day.battery
-      if(day.energy)patch.energy=day.energy
-    }
+  if (batteryPoint(local)?.at !== batteryPoint(remote)?.at ||
+      !equal(local.batterySummary,remote.batterySummary)) {
+    Object.assign(patch,batteryUpdate(remote,local))
   }
   if(local.cirqa&&remote.cirqa&&local.cirqa.at!==remote.cirqa.at)
     patch.cirqa=local.cirqa.at>remote.cirqa.at?local.cirqa:remote.cirqa

@@ -148,9 +148,10 @@ The link in the form opens Garmin's generic account settings. It contains no per
 ### What refresh does
 
 - A regular import can fetch 7, 28 or 84 days. The full import combines recent daily records with a separately paged activity archive. An archive request handles up to four pages of 100 items and saves the cursor locally.
-- With a connected session, reopening, returning to the foreground or pulling to refresh can fetch recent changes. While visible, the app checks periodically, about every five minutes. It has no always-on Garmin background job.
-- Recent activity details and missing nights are filled in progressively. If the upstream response only contains a summary, detailed charts remain partial. A partial response can still update the fields that were received.
-- The charts show the latest available sample. A stale Body Battery value can mean that the device has yet to sync with Connect. It does not show the charge of the physical device.
+- With Garmin connected, Puls refreshes when you open it, return to it, tap the sync button or pull down. While visible, it checks roughly every five minutes. If a sync is already running, Puls queues one follow-up. It respects Garmin's rate limits.
+- Puls requests today's Body Battery timeline and daily summary first. The dial can update while the remaining data loads. A changed summary can show a rise after rest or a drop after exercise before the timeline catches up. When the sources disagree, the dashboard shows both values and distinguishes retrieval time from measurement time. The chart keeps its measured points.
+- Approve automatically detected activities in Garmin Connect. Each regular refresh checks activity summaries for today and the previous seven calendar days. A newly approved workout appears on the day it was recorded. Puls keeps existing tracks and fills missing details progressively. This wider search applies only to activity summaries.
+- If Garmin returns only a summary, detailed charts remain partial. Missing nights and activity files are retrieved separately as needed. Puls has no always-on Garmin background job.
 
 ### Import files without connecting
 
@@ -229,7 +230,7 @@ The following rules describe what the software calculates. Device estimates and 
 
 | Display | Input and method | Interpretation |
 | --- | --- | --- |
-| Body Battery | The most recent valid recorded value and timestamp where available | An energy estimate supplied by Garmin. Puls cannot reconstruct unrecorded periods. |
+| Body Battery | Latest valid timeline sample or the daily summary from Garmin | Without evidence of a change, Puls prefers a timed sample up to an hour old. It never uses the summary retrieval time as a measurement time. |
 | Recovery coach | Sleep duration, waking energy, HRV, resting pulse and subjective check-in | At least three components are needed. See [guidance.ts](app/guidance.ts) for the scoring and training suggestions. |
 | Monitor | Per metric, the previous 28 days with at least 14 measured days | The central 80% of your own observations. Being outside this range is a prompt to review context. |
 | Daily signals | Prior mean and variability of HRV, resting pulse, respiration, temperature deviation and sleep score | Direction and minimum change thresholds differ per metric. Missing values cannot trigger a signal. |
@@ -336,7 +337,12 @@ sequenceDiagram
     alt Request accepted
         API->>GC: Exchange personal key
         GC-->>API: Short-lived access token
-        API->>GC: Request selected records
+        opt Live refresh with Body Battery data
+            API->>GC: Request daily summary and energy timeline
+            GC-->>API: Available readings
+            API-->>App: Early update for the dashboard
+        end
+        API->>GC: Request remaining selected records
         GC-->>API: Available measurements and activities
         API-->>App: Normalized data and warnings
         App->>App: Merge records and preserve manual entries
@@ -397,6 +403,7 @@ Activation requires explicit consent. On the first connection, an empty database
 | Startup | [page.tsx](app/page.tsx), [cadans.tsx](app/cadans.tsx) | Host identity, navigation, first run, persistence and refresh lifecycle |
 | Data model | [core.ts](app/core.ts), [records.ts](app/records.ts) | Day and activity types, merging, synthetic demo and validation |
 | Ingestion | [import.ts](app/import.ts), [garmin.ts](app/garmin.ts), [delta.ts](app/delta.ts) | Format detection, sensor normalization, missing details and refresh selection |
+| Live refresh | [live-refresh.ts](app/live-refresh.ts), [live-sync.ts](app/live-sync.ts), [body-battery.ts](app/body-battery.ts) | Foreground events, optional streamed updates and Body Battery source selection |
 | Browser state | [store.ts](app/store.ts), [choice.ts](app/choice.ts), [locale.ts](app/locale.ts) | IndexedDB, local vault, backup envelope, preferences and language |
 | Analytics | [personal.ts](app/personal.ts), [condition.ts](app/condition.ts), [insights.ts](app/insights.ts) | Comparisons, derived scale values and training curves |
 | Timelines | [sleep-timeline.ts](app/sleep-timeline.ts), [route-data.ts](app/route-data.ts), [ride.ts](app/ride.ts) | Interval handling, playback, pauses, route comparison and weather |
@@ -474,7 +481,7 @@ npm run verify
 | `npm run check:release` | Git index review for private files, literal secrets, deployment identifiers, reviewed image hashes and empty migrations. Requires a Git checkout. |
 | `npm run db:generate` | Generate a migration after an intentional schema edit. Inspect it before applying it anywhere. |
 
-The initial publication suite contains 156 Node tests plus the compiled Worker check. It covers sleep intervals and clock changes, activity merging, map gaps, scale precedence, translations, offline reports, stale revisions, cloud deletion, authentication failures and all 32 activity sharing masks. HTTP errors in the Worker fixtures intentionally produce diagnostic codes. These tests do not certify every device, live Garmin availability or a particular host's configuration.
+The test suite includes Node tests and a compiled Worker check. It covers late activity approvals, Body Battery changes, foreground refreshes, sleep intervals and clock changes, activity merging, map gaps, scale precedence, translations, offline reports, stale revisions, cloud deletion, authentication failures and all 32 activity sharing masks. HTTP errors in the Worker fixtures intentionally produce diagnostic codes. These tests do not certify every device, live Garmin availability or a particular host's configuration.
 
 Before submitting a change, try a clean browser profile, enable and disable the demo, switch languages, reload, import a fabricated file and test a missing field. If changing storage, also exercise two independent browser profiles. The release scanner checks the staged snapshot. It cannot certify old commits or replace human review. Review all commits before pushing a branch.
 

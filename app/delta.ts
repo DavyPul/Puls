@@ -1,4 +1,4 @@
-import {iso,shift,type Activity,type Data,type Day} from './core'
+import {combine,iso,shift,type Activity,type Data,type Day} from './core'
 import {hasSleepSummary} from './sleep-timeline'
 export const parts=['summary','heart','energy','oxygen','night','hrv','age','activities','water','weight','ox'] as const
 export type Part=typeof parts[number]
@@ -20,6 +20,19 @@ export function selectParts(day:Day|undefined,live:boolean,final=false):Part[] {
     }
   })
 }
+// Auto-detected activities can be accepted days after recording. Include
+// the entire previous seven days as well as today's partial local day.
+export const recentActivityStart = (end:string) => shift(end,-7)
+
+// Recheck summaries even for dates already marked complete. Preserve enriched
+// activities (tracks, personal edits, etc.) when the same Garmin ID reappears.
+// Today's activity may still be changing, so keep its normal update behavior.
+export function mergeLive(original:Data, patch:Data, today:string):Data {
+  const known = new Set(original.acts.map(a=>a.garminId).filter(Boolean))
+  const acts = patch.acts.filter(a=>a.date===today || !a.garminId || !known.has(a.garminId))
+  return combine(original,{days:patch.days,acts})
+}
+
 export type Ledger={steps?:Record<string,number>;through?:string;closed?:string;checked?:Record<string,number>;sleep?:Record<string,number>}
 export function gap(data:Data,ledger:Ledger,last:string,today:string,selected:string,night:boolean,now:number) {
   const days=new Map(data.days.map(d=>[d.date,d]))

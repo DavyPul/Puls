@@ -1,4 +1,6 @@
 /** @jsxImportSource ./i18n */
+import { fromSummary, batteryPoint } from './body-battery'
+import { overviewLabel } from './battery-source'
 import { useId } from 'react'
 import { useApp } from './context'
 import { readTime } from './health'
@@ -41,7 +43,7 @@ export function Battery(){
   const id='energy'+useId().replace(/[^a-z0-9]/gi,'')
   const url=(key:string)=>'url(#'+id+key+')'
   const tone=value==null?'empty':percent<=25?'low':percent<=50?'middle':'ready'
-  const measured=day.batteryAt&&max===100?'Meting '+clockTime(day.batteryAt):undefined
+  const measured=day.batteryAt&&max===100?'Meting '+clockTime(day.batteryAt):fromSummary(day)?overviewLabel():undefined
   return <button className="dial" type="button" data-tone={tone}
     aria-label={[title+(value==null?'':' '+number(value)+' van '+max),caption,measured,'Energieverloop openen'].filter(Boolean).join('. ')}
     onClick={()=>go('Herstel','Energie')}>
@@ -111,6 +113,9 @@ export function Battery(){
 export function energyPoints(day:Day,acts:Activity[]){
   const series=day.energy??[]
   const readings=series.flatMap((v,i)=>v==null?[]:[{t:i*10,v}])
+  const point=batteryPoint(day)
+  const last=readings.at(-1)
+  if(point && last)last.v=point.value
   const latest=level(day)
   const moments:{name:string;value:number;when?:number}[]=[]
   if(day.wakeBattery!=null) moments.push({name:'Opstaan',value:day.wakeBattery,when:day.sleepEnd})
@@ -125,6 +130,6 @@ export function energyPoints(day:Day,acts:Activity[]){
     const noon=readings.find(r=>r.t>=720&&r.t<=740)
     if(noon && noon!==readings.at(-1) && (day.sleepEnd??0)<noon.t)moments.push({name:'Middag',when:noon.t,value:noon.v})
   }
-  if(latest!=null)moments.push({name:'Laatste',value:latest,when:day.battery==null||readings.at(-1)?.v===latest?readings.at(-1)?.t:undefined})
+  if(latest!=null)moments.push({name:'Laatste',value:latest,when:!fromSummary(day)&&(day.battery==null||last?.v===latest)?last?.t:undefined})
   return {moments,readings}
 }

@@ -1,6 +1,7 @@
 /** @jsxImportSource ./i18n */
 import {StepWeek} from './step-chart'
 import {useChoice} from './choice'
+import {batteryPoint} from './body-battery'
 import {clockTime} from './device'
 import {categories,missing} from './metrics'
 import { useState } from 'react'
@@ -230,10 +231,10 @@ export function IntraDay({ energyFirst = false }: { energyFirst?: boolean }) {
   )
   const list = (data || []).map((x) => x ?? undefined)
   const end=list.findLastIndex(v=>v!=null)
-  const measured=!!(i && day.batteryAt && day.battery!=null && end>=0)
+  const measured=i && end>=0 ? batteryPoint(day) : undefined
   if(measured) {
-    list[end]=day.battery
-    ticks[end]=clockTime(day.batteryAt!)
+    list[end]=measured.value
+    ticks[end]=clockTime(measured.at)
   }
   const numbers = values(list)
   return (
