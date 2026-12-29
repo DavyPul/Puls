@@ -2,6 +2,59 @@
 
 Each release records new features, changes to existing behaviour and upgrade notes. See the [version history](README.md#version-history) for the full timeline.
 
+## v27 · 29 December 2026
+
+One goal: a thorough insight into your daily health as an athlete, that you understand in ten seconds and can check in detail.
+
+### Two homes, one codebase
+
+- **Puls runs in Claude.** A private page with its own private database, your own Garmin connector and questions to Claude about your day. See [Install in Claude](README.md#install-in-claude).
+- **ChatGPT Sites keeps working** with the same screens and calculations. Everything that differs sits behind one interface, [host.ts](client/host.ts).
+- **Your devices stay equal in Claude** without a button. Changes are merged field by field and a phone reads only the months that changed.
+
+### New screens
+
+- Four tabs: Today, Recovery, Training and Trends. Every screen opens with one sentence that says what you see.
+- **One verdict a day**, everywhere the same, with every reason and its points behind **Why?**. It follows the clock: before training, after training, in the evening and after midnight.
+- Sleep as a rhythm of seven nights with your bedtime for tonight, sleep debt, regularity and weekend shift.
+- Body Battery through the day with what charged you and what each workout cost.
+- Training that fits today in minutes per sport, load per week against your usual week, a race goal with training paces and a safe next long run.
+- Trends for every measurement with your own normal as a band, a weekly report and an overview of 30 days as pdf.
+- The map draws open street map data itself, in the colours of Puls, with a replay of your route.
+- New in both themes: larger touch areas, readable contrast, keyboard and screen reader support, and complete English, German and French.
+
+### New calculation core
+
+- One definition of normal for every screen: the median of 28 days with a personal margin. A provisional band after seven nights, the full one after fourteen.
+- Warning signs look at four night signals together and name a likely cause from your diary.
+- HRV is judged over a week, with the smallest change that research on training by HRV acts on.
+- Patterns use a permutation test and correct for many questions at once, so chance no longer looks like an insight.
+- The advice after a hard day and the suggested minutes agree with each other.
+
+### Corrected
+
+- **Weigh-ins from Garmin never arrived.** Puls asked an address that always answered with an error.
+- **Steps, floors and intensity minutes of earlier days were missing**, because Garmin nests them deeper than Puls expected.
+- **Heart rate during sleep was missing** through a wrong field name, and stress during sleep was not used.
+- The end of the Body Battery curve and the number on the dial now always agree.
+- Heart rate drift is only shown when both halves of a workout were equally hard.
+- Pauses no longer count as time or distance in splits and best efforts.
+
+### Removed
+
+- The classic dashboard, the comparison tools of v26 and Ask Puls with its fixed questions. In Claude you ask Claude itself.
+- Weekly goals in kilometres and minutes. Training is compared with your own usual week and with the guideline of 150 active minutes.
+- The map library Leaflet. No new library came in its place.
+
+### Upgrading from v26
+
+1. Make a backup in v26. Keep the same Site, owner, database and secrets.
+2. Open the updated Site in the same browser. The local database, the D1 schema and existing share links stay as they are. Old addresses such as `?view=slaap` open the matching new screen.
+3. The first refresh reads Garmin's history again and fills in the steps, intensity minutes and weigh-ins that were missing.
+4. **To move to Claude**, install Puls there and read the backup under **Settings → Your data → Read files**.
+
+A backup made in v27 can hold fields that v26 does not know. Keep your v26 backup until you are sure you stay.
+
 ## v26 · 29 December 2026
 
 ### Added

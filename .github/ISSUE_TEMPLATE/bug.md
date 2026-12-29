@@ -10,7 +10,7 @@ title: "[Bug] "
 
 ## Environment
 
-Include revision, browser, operating system, local or Sites mode, language and general device family if relevant.
+Include revision, browser, operating system, Claude, Sites or local, language and general device family if relevant.
 
 ## Impact and possible fix
 
