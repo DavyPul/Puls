@@ -1,0 +1,17 @@
+# The Puls connector on Render's free plan. It keeps no database and no files.
+# Render makes PULS_SEAL itself, so nobody ever sees or types it.
+services:
+  - type: web
+    name: puls-garmin
+    runtime: node
+    plan: free
+    region: virginia
+    branch: claude/puls-v27
+    buildCommand: npx --yes esbuild@0.28.0 connector/node.ts --bundle --platform=node --target=node22 --format=esm --outfile=out/server/server.mjs
+    startCommand: node out/server/server.mjs
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: PULS_SEAL
+        generateValue: true
