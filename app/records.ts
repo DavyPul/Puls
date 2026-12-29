@@ -1,12 +1,13 @@
 import {z} from 'zod'
 import { maxIntervals, validInterval } from './steps'
-import {keys, sports, sites, habitKeys} from './core'
+import {keys, sports, sites, habitKeys, batteryEventKinds, bestKeys, powerKeys} from './core'
 import {validDate} from './garmin'
 import {readTime} from './health'
 import {maxNightMs, maxSegments, sleepStages, validInstant} from './sleep-timeline'
 const n = z.number().finite().optional()
 const charge=z.object({percent:z.number().int().min(0).max(100),at:z.number().finite().positive(),source:z.enum(['FIT','Garmin','Bluetooth'])}).strict().optional()
-const samp = z.object({pauseUntil:z.number().min(0).optional(),gap:z.boolean().optional(), sec: z.number().min(0), x: n, y: n, hr: n, alt: n, speed: n, rpm: n, power: n })
+const samp = z.object({pauseUntil:z.number().min(0).optional(),gap:z.boolean().optional(), sec: z.number().min(0), x: n, y: n, hr: n, alt: n, speed: n, rpm: n, power: n, d:z.number().min(0).optional() })
+const positive = z.number().finite().positive().optional()
 const date = z.string().refine(validDate)
 const rating = z.number().int().min(1).max(10)
 const minute = z.number().int().min(0).max(1439).optional()
@@ -36,6 +37,16 @@ export const backupSchema = z.object({
     z.object({
       date,
       labCheck:z.number().int().min(1).max(5).optional(),
+      batteryEvents:z.array(z.object({kind:z.enum(batteryEventKinds),at:instant,min:z.number().min(0).max(1440),
+        impact:z.number().min(-100).max(100),name:z.string().max(180).optional(),activity:z.string().max(40).optional()}).strict()).max(60).optional(),
+      hrvStatus:z.enum(['POOR','LOW','UNBALANCED','BALANCED']).optional(),
+      sleepStress:z.number().min(0).max(100).optional(),
+      nextNeed:z.number().min(1).max(1440).optional(),
+      bedFrom:minute, bedTo:minute,
+      disruption:z.enum(['NONE','LOW','MEDIUM','HIGH']).optional(),
+      stressRest:z.number().min(0).max(1440).optional(),
+      stressLow:z.number().min(0).max(1440).optional(),
+      stressMid:z.number().min(0).max(1440).optional(),
       stepIntervals:z.array(stepInterval).min(1).max(maxIntervals).optional(),
       stepChecks:z.array(z.tuple([instant, count, offset])).min(1).max(1500).optional(),
       hrvReadings:z.array(z.object({at:instant,value:z.number().min(1).max(600)}).strict()).max(600).optional(),
@@ -106,6 +117,15 @@ export const backupSchema = z.object({
       power: n,
       np: n,
       rpm: n,
+      spm: positive, stride: positive, contact: positive, bounce: positive, gradeSpeed: positive, breath: positive,
+      best: z.object(Object.fromEntries(bestKeys.map(k=>[k,positive]))).strict().optional(),
+      powerBest: z.object(Object.fromEntries(powerKeys.map(k=>[k,positive]))).strict().optional(),
+      vo2:z.number().min(1).max(120).optional(),
+      recoveryHours:z.number().min(0).max(240).optional(),
+      effect:z.string().max(40).optional(),
+      place:z.string().max(120).optional(),
+      record:z.boolean().optional(),
+      laps:z.array(z.object({sec:z.number().nonnegative(),km:n,hr:n,maxHr:n,power:n,rpm:n}).strict()).max(400).optional(),
       cal: n,
       favorite: z.boolean().optional(),
       note: z.string().max(1500).optional(),

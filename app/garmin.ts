@@ -1,7 +1,9 @@
 import {
   type Activity,
+  type BatteryEvent,
   type Day,
   type Data,
+  batteryEventKinds,
   combine,
   defined,
   typeOfSport,
@@ -174,6 +176,38 @@ function series(o: Row, battery: boolean, stress = false) {
   if (!slots.some((x) => x.length)) return
   return slots.map((xs) => (xs.length ? Math.round(xs.reduce((a, b) => a + b) / xs.length) : null))
 }
+// Garmin attributes every charge and drain to a night, nap, workout, rest or stress.
+function batteryEvents(o: Row): BatteryEvent[] | undefined {
+  const list = o.bodyBatteryActivityEvent ?? objectFields(o.bodyBattery).activityEvents ?? o.bodyBatteryActivityEventList
+  if (!Array.isArray(list)) return
+  const events = list.flatMap(item => {
+    const row = objectFields(item)
+    const kind = batteryEventKinds.find(k => k === String(row.eventType).toUpperCase())
+    const at = stamp(row.eventStartTimeGmt ?? row.eventStartTimeGMT)
+    const impact = num(row.bodyBatteryImpact)
+    const length = pos(row.durationInMilliseconds ?? row.durationInMillis, 86400000)
+    if (!kind || !validInstant(at) || impact == null || Math.abs(impact) > 100 || length == null) return []
+    const name = typeof row.activityName === 'string' && row.activityName.trim() ? row.activityName.trim().slice(0, 180) : undefined
+    const activity = row.activityId && /^\d+$/.test(String(row.activityId)) ? String(row.activityId) : undefined
+    return [defined({ kind, at, min: Math.round(length / 60000), impact: Math.round(impact), name, activity }) as BatteryEvent]
+  }).sort((a, b) => a.at - b.at).slice(-60)
+  return events.length ? events : undefined
+}
+const clockMinutes = (v: unknown) => {
+  const n = num(v)
+  return n == null || Math.abs(n) > 2880 ? undefined : ((Math.round(n) % 1440) + 1440) % 1440
+}
+const millis = (v: unknown) => {
+  const n = pos(v, 86400000)
+  return n == null ? undefined : n / 60000
+}
+// Weights arrive in grams, although the published schema says kilograms.
+const mass = (v: unknown, lowest: number, highest: number) => {
+  const n = pos(v, 1000000)
+  if (!n) return
+  const kg = n >= 1000 ? n / 1000 : n
+  return kg >= lowest && kg <= highest ? Math.round(kg * 100) / 100 : undefined
+}
 function maxOxygen(row: Row) {
   return pos(row.vo2MaxPreciseValue, 120) || pos(row.vo2MaxValue, 120) || undefined
 }
@@ -188,7 +222,7 @@ export function dayRead(r: Row): Day | undefined {
     hr = objectFields(o.heartRate),
     stepFields = objectFields(o.steps),
     score = objectFields(objectFields(o.sleepScores).overall).value ?? objectFields(o.sleepScore).overallScore ?? o.overallSleepScore ?? o.sleepScore
-  const temp = deviation(o.skinTempDeviationCelsius ?? o.avgSkinTempDeviationCelsius ??
+  const temp = deviation(o.skinTempDeviationCelsius ?? o.avgSkinTempDeviationCelsius ?? o.avgSkinTempDeviationC ??
     o.skinTemperatureDeviationCelsius ?? o.skinTempDeviation ?? o.skinTemperatureDeviation)
   const sleepNeed = pos(o.sleepNeedMinutes ?? objectFields(o.sleepNeed).actual, 1440)
   const current=latestEnergy(o)
@@ -197,24 +231,40 @@ export function dayRead(r: Row): Day | undefined {
     const at=stamp(row.readingTimeGMT??row.readingTimeGmt??row.timestampGMT),value=pos(row.hrvValue,600)
     return validInstant(at)&&value&&value>=1?[{at,value}]:[]
   }).sort((a,b)=>a.at-b.at).slice(-600):[]
-  const weight=pos(o.weight,1000000)
-  const muscle=pos(o.muscleMass,500000)
+  const weight=mass(o.weight,20,400)
+  const muscle=mass(o.muscleMass,5,250)
   const meters=pos(o.totalDistanceMeters ?? objectFields(o.distance).totalMeters)
-  const moderate=mm(o.moderateIntensityMinutesInSeconds)??pos(o.moderateIntensityMinutes,1440)
-  const vigorous=mm(o.vigorousIntensityMinutesInSeconds)??pos(o.vigorousIntensityMinutes,1440)
+  // The second version of the daily summary nests every value in its own group.
+  const move=objectFields(o.movement), kcal=objectFields(o.calories), effortMinutes=objectFields(o.intensityMinutes),
+    stressFields=objectFields(o.stress), oxygenFields=objectFields(o.pulseOx), night=o.sleepTimeSeconds!=null,
+    next=objectFields(o.nextSleepNeed), planned=pos(next.actual,1440)
+  const moderate=mm(o.moderateIntensityMinutesInSeconds)??pos(o.moderateIntensityMinutes,1440)??pos(effortMinutes.moderate,1440)
+  const vigorous=mm(o.vigorousIntensityMinutesInSeconds)??pos(o.vigorousIntensityMinutes,1440)??pos(effortMinutes.vigorous,1440)
+  const hrvStatus=(['POOR','LOW','UNBALANCED','BALANCED'] as const).find(k=>k===o.status&&o.lastNightAvg!=null)
+  const disruption=(['NONE','LOW','MEDIUM','HIGH'] as const).find(k=>k===o.breathingDisruptionSeverity)
   const d: Day = defined({
     date,
+    batteryEvents:batteryEvents(o),
+    hrvStatus,disruption,
+    sleepStress:night?pos(o.avgSleepStress,100):undefined,
+    nextNeed:planned!=null&&planned>=1?planned:undefined,
+    bedFrom:clockMinutes(next.recommendedBedtimeStartMins),
+    bedTo:clockMinutes(next.recommendedBedtimeEndMins),
+    stressRest:mm(o.restStressDuration)??millis(stressFields.restDurationInMillis),
+    stressLow:mm(o.lowStressDuration)??millis(stressFields.lowStressDurationInMillis),
+    stressMid:mm(o.mediumStressDuration)??millis(stressFields.mediumStressDurationInMillis),
     batteryAt:current?.batteryAt,
     hrvReadings:readings.length?readings:undefined,
-    dayOx:pos(o.averageSpO2,100)||undefined,lastOx:pos(o.latestSpO2,100)||undefined,
-    weightKg:weight && weight>=1000?weight/1000:undefined,
-    muscleKg:muscle && muscle>=1000?muscle/1000:undefined,
+    dayOx:pos(o.averageSpO2??oxygenFields.avgValue,100)||undefined,lastOx:pos(o.latestSpO2??oxygenFields.latestValue,100)||undefined,
+    weightKg:weight,
+    muscleKg:muscle,
     bmi:pos(o.bmi,150)||undefined,fatPercent:pos(o.bodyFat,100)||undefined,bodyWater:pos(o.bodyWater,100)||undefined,
     distanceDay: meters==null?undefined:meters/1000,
-    totalCal:pos(o.totalKilocalories),restCal:pos(o.bmrKilocalories),
-    floors:pos(o.floorsAscended),water:pos(o.valueInML),sweat:pos(o.sweatLossInML),
+    totalCal:pos(o.totalKilocalories??kcal.burnedTotal),restCal:pos(o.bmrKilocalories??kcal.burnedResting),
+    floors:pos(o.floorsAscended??objectFields(move.floorsAscended).value),
+    water:pos(o.valueInML??objectFields(o.hydration).consumedInMl),sweat:pos(o.sweatLossInML),
     oxygenLow:pos(o.lowestSpO2Value,100)||undefined,
-    sleepHr:pos(o.avgSleepHeartRate??o.averageSleepHeartRate,260)||undefined,
+    sleepHr:pos(o.avgSleepHeartRate??o.averageSleepHeartRate??(night?o.avgHeartRate:undefined),260)||undefined,
     moderate,vigorous,
     fitnessAge: pos(o.fitnessAge,130) && Number(o.fitnessAge)>=1 ? Number(o.fitnessAge):undefined,
     ageGoal: pos(o.achievableFitnessAge,130) && Number(o.achievableFitnessAge)>=1 ? Number(o.achievableFitnessAge):undefined,
@@ -222,7 +272,7 @@ export function dayRead(r: Row): Day | undefined {
     napMinutes: mm(o.napTimeSeconds ?? o.napDurationInSeconds ?? o.totalNapTimeSeconds),
     sleepNeed: sleepNeed != null && sleepNeed >= 1 ? sleepNeed : undefined,
     stressCurve: series(o,false,true),
-    stressHigh: mm(o.highStressDurationInSeconds ?? o.highStressDuration),
+    stressHigh: mm(o.highStressDurationInSeconds ?? o.highStressDuration) ?? millis(stressFields.highStressDurationInMillis),
     pulse: series(o, false),
     energy: series(o, true),
     steps: pos(
@@ -231,6 +281,7 @@ export function dayRead(r: Row): Day | undefined {
         stepFields.total ??
         stepFields.value ??
         stepFields.stepCount ??
+        objectFields(move.steps).value ??
         o.steps,
     ),
     rest: pos(hr.restingValue ?? o.restingHeartRate ?? o.restingHeartRateInBeatsPerMinute, 260) || undefined,
@@ -238,7 +289,7 @@ export function dayRead(r: Row): Day | undefined {
     low: pos(hr.minValue ?? o.minHeartRate, 260) || undefined,
     stress: pos(objectFields(o.stress).avgLevel ?? o.averageStressLevel ?? o.avgStressLevel, 100),
     cal: pos(objectFields(o.calories).burnedActive ?? o.activeKilocalories ?? o.activeCalories),
-    active: pos(objectFields(o.intensityMinutes).total ?? o.intensityMinutes) ?? (moderate!=null && vigorous!=null?moderate+2*vigorous:undefined),
+    active: pos(effortMinutes.total ?? o.intensityMinutes) ?? (moderate!=null && vigorous!=null?moderate+2*vigorous:undefined),
     sleep: mm(o.sleepTimeSeconds ?? o.durationInSecondsAsleep) || undefined,
     deep: mm(o.deepSleepSeconds ?? o.deepSleepInSeconds),
     light: mm(o.lightSleepSeconds ?? o.lightSleepInSeconds),
@@ -316,6 +367,18 @@ export function activityRead(r: Row, archive = false): Activity | undefined {
     (_, i) => pos(o['hrTimeInZone_' + (i + 1)] ?? o['hrTimeInZone' + (i + 1)]) || 0,
   )
   const c = archive ? 1000 : 1
+  // Garmin already searched every recording for its fastest distances and best power.
+  const seconds = (...names: string[]) => {
+    const n = names.map(k => pos(o[k], 864000)).find(v => v)
+    return n ? Math.round(n) : undefined
+  }
+  const runs = sport === 'Hardlopen' || sport === 'Wandelen'
+  const best = defined({ 1: seconds('fastestSplit_1000'), 5: seconds('fastestSplit_5000'), 10: seconds('fastestSplit_10000'),
+    21: seconds('fastestSplit_21098'), 42: seconds('fastestSplit_42195') })
+  const watts = (n: number) => pos(o['maxAvgPower_' + n], 3000) || undefined
+  const powerBest = defined({ 5: watts(5), 60: watts(60), 300: watts(300), 1200: watts(1200) ?? (pos(o.max20MinPower, 3000) || undefined), 3600: watts(3600) })
+  const stride = pos(o.avgStrideLength, 400)
+  const label = typeof o.trainingEffectLabel === 'string' && /^[A-Z_]{3,40}$/.test(o.trainingEffectLabel) && o.trainingEffectLabel !== 'UNKNOWN' ? o.trainingEffectLabel : undefined
   const steps = num(o.steps ?? o.totalSteps)
   const elapsed = pos(o.elapsedDuration)
   const localSecond = typeof local === 'string' && /^.{10}[T ]\d{2}:\d{2}:\d{2}/.test(local)
@@ -334,6 +397,18 @@ export function activityRead(r: Row, archive = false): Activity | undefined {
     sets: countValue(o.activeSets) ?? countValue(o.totalSets),
     reps: countValue(o.totalReps ?? o.totalRepetitions),
     load: pos(o.activityTrainingLoad ?? o.trainingLoad),
+    spm: runs ? pos(o.averageRunningCadenceInStepsPerMinute ?? o.avgDoubleCadence, 300) || undefined : undefined,
+    stride: runs && stride ? stride / 100 : undefined,
+    contact: runs ? pos(o.avgGroundContactTime, 1000) || undefined : undefined,
+    bounce: runs ? pos(o.avgVerticalOscillation, 40) || undefined : undefined,
+    gradeSpeed: runs && pos(o.avgGradeAdjustedSpeed, 15) ? Number(o.avgGradeAdjustedSpeed) * 3.6 : undefined,
+    breath: pos(o.avgRespirationRate, 100) || undefined,
+    best: Object.keys(best).length ? best : undefined,
+    powerBest: Object.keys(powerBest).length ? powerBest : undefined,
+    vo2: pos(o.vO2MaxValue, 120) || undefined,
+    effect: label,
+    place: typeof o.locationName === 'string' && o.locationName.trim() ? o.locationName.trim().slice(0, 120) : undefined,
+    record: o.isPR === true || o.pr === true ? true : undefined,
     aerobic: pos(o.aerobicTrainingEffect ?? o.trainingEffect, 5),
     anaerobic: pos(o.anaerobicTrainingEffect, 5),
     batteryChange: change != null && Math.abs(change) <= 100 ? change : undefined,
@@ -371,6 +446,7 @@ export function garminRows(obj: unknown): Row[] {
     'userDailySummaries',
     'dailySummaryList',
     'dailySummary',
+    'dailyWeightSummaries',
   ])
     if (row[k] && typeof row[k] === 'object') return garminRows(row[k])
   return [row]
@@ -427,9 +503,24 @@ export function parseGarmin(obj: unknown): Data {
         continue
       }
     }
-    const d = dayRead(row)
+    // A weigh-in is dated by its own summary, never by the time it was uploaded.
+    const weighing = objectFields(row.latestWeight)
+    const d = dayRead(row.summaryDate && Object.keys(weighing).length ? { ...weighing, date: undefined, calendarDate: row.summaryDate } : row)
     if (d) days.push(d)
   }
   for (const [date, rows] of intervals) days.push({date, stepIntervals: mergeIntervals([], rows)})
   return combine(empty, { days, acts })
+}
+
+export type HeartZones = { sport:'DEFAULT'|'RUNNING'|'CYCLING'; max?:number; rest?:number; threshold?:number; floors:number[] }
+// The athlete's own zones, exactly as configured in Garmin Connect.
+export function parseZones(raw: unknown): HeartZones[] {
+  return (Array.isArray(raw) ? raw : []).flatMap(item => {
+    const row = objectFields(item)
+    const sport = (['DEFAULT', 'RUNNING', 'CYCLING'] as const).find(k => k === row.sport)
+    const floors = [1, 2, 3, 4, 5].map(i => pos(row['zone' + i + 'Floor'], 260) ?? 0)
+    if (!sport || floors.some((v, i) => v < 30 || (i > 0 && v <= floors[i - 1]))) return []
+    return [defined({ sport, floors, max: pos(row.maxHeartRateUsed, 260) || undefined,
+      rest: pos(row.restingHeartRateUsed, 150) || undefined, threshold: pos(row.lactateThresholdHeartRateUsed, 260) || undefined }) as HeartZones]
+  })
 }

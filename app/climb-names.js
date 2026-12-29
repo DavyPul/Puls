@@ -16,8 +16,3 @@ export function localRecord(c,name){
   const path=c.profile.filter((p,i)=>i%step===0||i===c.profile.length-1).map(p=>({x:p.x,y:p.y}))
   return {name,path}
 }
-export function resultLabel(match,n,demo){
-  if(match?.source==='near')return 'Bij '+match.name
-  if(match?.source==='place')return 'Helling bij '+match.name
-  return match?.name||(demo?'Demohelling ':'Beklimming ')+(n+1)
-}

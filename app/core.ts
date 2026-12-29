@@ -1,6 +1,5 @@
 import { batteryUpdate, type BatteryPoint, type BatterySummary } from './body-battery'
 import { mergeChecks, mergeIntervals, type StepCheck, type StepInterval } from './steps'
-import {lang,locale} from './locale'
 import {demoCycling} from './demo-cycling'
 import type { SleepTimeline } from './sleep-timeline'
 export const sports = ['Fietsen', 'Hardlopen', 'Wandelen', 'Kracht', 'Zwemmen', 'Overig'] as const
@@ -38,10 +37,24 @@ export const sites = ['Oor', 'Mond', 'Oksel', 'Voorhoofd', 'Rectaal', 'Anders'] 
 export type Thermometer = { celsius: number; site: (typeof sites)[number]; time: string }
 export type SleepLog = { rested?: number; caffeine?: boolean; note?: string }
 export type Lift = { name: string; reps?: number; kg?: number }
-export const habitKeys = ['alcohol','work','meal','screen','outside','relax'] as const
+export const habitKeys = ['alcohol','work','meal','screen','outside','relax','sick','travel','sauna'] as const
 export type Habit = typeof habitKeys[number]
 export type Scale = { weightKg:number; bodyWater?:number; muscleKg?:number; fatPercent?:number; boneKg?:number; heightCm?:number; bmi?:number }
+// What charged or drained the Body Battery, exactly as Garmin attributes it.
+export const batteryEventKinds = ['ACTIVITY','SLEEP','NAP','STRESS','RECOVERY'] as const
+export type BatteryEvent = { kind:(typeof batteryEventKinds)[number]; at:number; min:number; impact:number; name?:string; activity?:string }
+export type HrvStatus = 'POOR'|'LOW'|'UNBALANCED'|'BALANCED'
 export type DailyExtras = {
+  batteryEvents?: BatteryEvent[]
+  hrvStatus?: HrvStatus
+  sleepStress?: number
+  nextNeed?: number
+  bedFrom?: number
+  bedTo?: number
+  disruption?: 'NONE'|'LOW'|'MEDIUM'|'HIGH'
+  stressRest?: number
+  stressLow?: number
+  stressMid?: number
   stepIntervals?: StepInterval[]
   stepChecks?: StepCheck[]
   scale?: Scale
@@ -90,7 +103,12 @@ export type Sample = {
   rpm?: number
   x?: number
   y?: number
+  // Cumulative distance in metres, when the device recorded it.
+  d?: number
 }
+export type Lap = { sec:number; km?:number; hr?:number; maxHr?:number; power?:number; rpm?:number }
+export const bestKeys = ['1','5','10','21','42'] as const
+export const powerKeys = ['5','60','300','1200','3600'] as const
 export type ClimbLabel={name:string;path:{x:number;y:number}[]}
 export const deferred=Symbol("saved-track")
 export type Activity = {
@@ -120,6 +138,22 @@ export type Activity = {
   power?: number
   np?: number
   rpm?: number
+  // Running form as Garmin reports it: steps per minute, metres, milliseconds, centimetres.
+  spm?: number
+  stride?: number
+  contact?: number
+  bounce?: number
+  gradeSpeed?: number
+  breath?: number
+  // Fastest 1, 5, 10, 21.1 and 42.2 km in seconds and best average power per duration.
+  best?: Partial<Record<(typeof bestKeys)[number],number>>
+  powerBest?: Partial<Record<(typeof powerKeys)[number],number>>
+  vo2?: number
+  recoveryHours?: number
+  effect?: string
+  place?: string
+  record?: boolean
+  laps?: Lap[]
   cal?: number
   zones?: number[]
   points?: Sample[]
@@ -146,6 +180,14 @@ export type Pref = {
   times: number
   ftp?: number
   weight?: number
+  // A race or distance to work towards, in kilometres and seconds.
+  goal?: { km: number; sec: number; date?: string }
+  // Your own heart rate zones, as set in Garmin Connect.
+  zones?: import('./garmin').HeartZones[]
+  zonesAt?: number
+  // How far back the daily history was fetched. Shared between devices.
+  history?: { to: string; done?: boolean }
+  ui?: { theme?: 'light' | 'dark'; lang?: import('./locale').Language; scene?: string; streets?: boolean }
 }
 export const initial: Pref = { name: 'Athlete', steps: 10000, km: 50, mins: 150, sleep: 8, times: 3 }
 export const empty: Data = { days: [], acts: [] }
@@ -154,33 +196,11 @@ export function iso(d: Date) {
   return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate())
 }
 export const dt = (s: string) => new Date(s + 'T12:00:00')
-export function shift(s: string, n: number) {
-  const d = dt(s)
-  d.setDate(d.getDate() + n)
-  return iso(d)
-}
+// Calendar arithmetic in UTC: no daylight-saving surprises and far faster.
+export const shift = (s: string, n: number) => new Date(Date.parse(s + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10)
 export const range = (end: string, n: number) => Array.from({ length: n }, (_, i) => shift(end, i - n + 1))
 export const monday = (s: string) => shift(s, -((dt(s).getDay() + 6) % 7))
 export const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
-export function label(s: string, kind = 'short') {
-  const date = dt(s)
-  return kind === 'day'
-    ? date.toLocaleDateString(locale,{weekday:'short'}).replace('.','').slice(0,lang==='nl'?2:3)
-    : cap(
-        date.toLocaleDateString(
-          locale,
-          kind === 'long'
-            ? { day: 'numeric', month: 'long', weekday: 'long' }
-            : kind === 'full'
-              ? { day: 'numeric', month: 'short', year: 'numeric' }
-              : { day: 'numeric', month: 'short' },
-        ),
-      ).replace('.', '')
-}
-export const number = (n?: number, p = 0) =>
-  n == null || !Number.isFinite(n)
-    ? '–'
-    : n.toLocaleString(lang==='nl'?'nl-NL':locale, { minimumFractionDigits: p, maximumFractionDigits: p })
 export const sum = (xs: (number | undefined)[]) => xs.reduce<number>((s, x) => s + (x || 0), 0)
 export const values = (xs: (number | undefined)[]) =>
   xs.filter((x): x is number => x != null && Number.isFinite(x))
@@ -188,109 +208,7 @@ export function avg(xs: (number | undefined)[]) {
   const a = values(xs)
   return a.length ? sum(a) / a.length : undefined
 }
-export const dur = (sec?: number, exact = false) => {
-  if (sec == null) return '–'
-  const mins = exact ? Math.floor(sec / 60) : Math.round(sec / 60),
-    h = Math.floor(mins / 60)
-  return exact
-    ? h + ':' + pad(mins % 60) + ':' + pad(Math.floor(sec) % 60)
-    : h
-      ? h + (lang==='nl'?'u ':'h ') + pad(mins % 60) + 'm'
-      : mins + ' min'
-}
 export const speed = (a: Activity) => (a.sec > 0 && a.km != null ? (3600 * a.km) / a.sec : undefined)
-export const pct = (v: number, g: number) => (g > 0 ? Math.round((v / g) * 100) : 0)
-export const delta = (v?: number, old?: number, p = 0) =>
-  v == null || old == null ? '–' : (v > old ? '+' : '') + number(v - old, p)
-export const metricLabels: Record<Key, [string, string, string, string]> = {
-  battery: [
-    'Body Battery',
-    '/ 100',
-    'var(--mint)',
-    'De laatst beschikbare energiewaarde van die dag. Bij een afgesloten dag is dit vaak de avondwaarde.',
-  ],
-  sleep: [
-    'Slaapduur',
-    '',
-    'var(--violet)',
-    'Totale slaaptijd in de nacht die op deze dag eindigde, zonder de tijd die je wakker lag.',
-  ],
-  hrv: [
-    'HRV',
-    'ms',
-    'var(--teal)',
-    'De gemiddelde variatie tussen opeenvolgende hartslagen tijdens de nacht. Vergelijk met je eigen gebruikelijke waarden.',
-  ],
-  rest: ['Rusthartslag', 'bpm', 'var(--rose)', 'De dagelijkse rusthartslag die Garmin heeft geregistreerd.'],
-  stress: [
-    'Stress',
-    '/ 100',
-    'var(--orange)',
-    'Gemiddelde stressscore van Garmin. Tijden zonder bruikbare meting tellen niet mee.',
-  ],
-  steps: ['Stappen', 'stappen', 'var(--blue)', 'Alle stappen die voor deze kalenderdag zijn geregistreerd.'],
-  score: ['Slaapscore', '/ 100', 'var(--violet)', 'De beoordeling van je nacht door Garmin.'],
-  deep: ['Diepe slaap', '', 'var(--indigo)', 'Totale duur van de gemeten diepe slaap.'],
-  light: ['Lichte slaap', '', 'var(--sky)', 'Totale duur van de gemeten lichte slaap.'],
-  rem: ['Remslaap', '', 'var(--purple)', 'Totale duur van de gemeten remslaap.'],
-  awake: ['Wakker', '', 'var(--orange)', 'Tijd wakker tijdens je slaapvenster.'],
-  cal: ['Actieve energie', 'kcal', 'var(--orange)', 'Calorieën die volgens Garmin door beweging zijn verbruikt.'],
-  ox: [
-    'Pulse Ox',
-    '%',
-    'var(--sky)',
-    'Gemiddelde gemeten zuurstofsaturatie tijdens de slaap. Een sportmeting, geen medische beoordeling.',
-  ],
-  breath: ['Ademhaling', '/ min', 'var(--teal)', 'Gemiddeld aantal ademhalingen per minuut tijdens de slaap.'],
-  high: ['Hoogste hartslag', 'bpm', 'var(--rose)', 'Hoogste hartslag in je dagoverzicht.'],
-  low: ['Laagste hartslag', 'bpm', 'var(--blue)', 'Laagste hartslag in je dagoverzicht.'],
-  charged: ['Opgeladen', 'pt', 'var(--mint)', 'Punten die je Body Battery deze dag heeft gewonnen.'],
-  drained: ['Verbruikt', 'pt', 'var(--orange)', 'Punten die je Body Battery deze dag heeft verloren.'],
-  vo2: [
-    'VO₂max fietsen',
-    'ml/kg/min',
-    'var(--sky)',
-    'Garmins schatting voor fietsen op dagen met een nieuwe meting.',
-  ],
-  vo2General: [
-    'VO₂max algemeen',
-    'ml/kg/min',
-    'var(--sky)',
-    'Je algemene VO₂max-schatting, onder meer uit lopen en wandelen. Puls houdt ze apart van de schatting voor fietsen.',
-  ],
-  dayOx:['SpO₂ overdag','%','var(--sky)','Gemiddelde zuurstofsaturatie uit het dagrapport.'],
-  lastOx:['Laatste SpO₂','%','var(--teal)','Laatste zuurstofmeting die Garmin voor deze dag deelt.'],
-  weightKg:['Gewicht','kg','var(--blue)','Laatste weging van deze dag.'],
-  bmi:['BMI','kg/m²','var(--violet)','Gewicht gedeeld door het kwadraat van je lengte in meter.'],
-  fatPercent:['Vetpercentage','%','var(--orange)','Percentage lichaamsvet bij de weging.'],
-  muscleKg:['Spiermassa','kg','var(--mint)','Spiermassa volgens je weegschaal.'],
-  bodyWater:['Lichaamswater','%','var(--sky)','Aandeel lichaamswater volgens je weegschaal.'],
-  distanceDay:['Dagafstand','km','var(--blue)','Totale afstand in het Garmin-dagoverzicht.'],
-  totalCal:['Totaal verbruikt','kcal','var(--orange)','Actief verbruik en rustverbruik samen.'],
-  restCal:['Rustverbruik','kcal','var(--orange)','Door Garmin geschat verbruik in rust.'],
-  water:['Vochtinname','ml','var(--sky)','Inname geregistreerd in Garmin Connect.'],
-  sweat:['Vochtverlies','ml','var(--teal)','Geschat zweetverlies uit je activiteiten.'],
-  floors:['Verdiepingen','etages','var(--blue)','Geklommen verdiepingen volgens Garmin.'],
-  moderate:['Matig intensief','min','var(--mint)','Minuten met matige inspanning.'],
-  vigorous:['Zwaar intensief','min','var(--orange)','Minuten met hoge inspanning.'],
-  oxygenLow:['Laagste SpO₂','%','var(--sky)','Laagste gemeten zuurstofsaturatie tijdens de slaap.'],
-  sleepHr:['Slaaphartslag','bpm','var(--rose)','Gemiddelde hartslag tijdens je slaap.'],
-  active: ['Intensieve minuten', 'min', 'var(--mint)', 'Intensiteitsminuten uit je dagoverzicht.'],
-  temp: ['Huidtemperatuur', '°C', 'var(--orange)', 'Verschil met je Garmin-referentie tijdens de slaap. Dit geeft geen kerntemperatuur of koorts aan.'],
-  hrvAvg: ['HRV-weekgemiddelde', 'ms', 'var(--teal)', 'Het voortschrijdend weekgemiddelde van Garmin.'],
-  hrvLow: ['HRV-ondergrens', 'ms', 'var(--teal)', 'Onderkant van je persoonlijke Garmin-bereik.'],
-  hrvHigh: ['HRV-bovengrens', 'ms', 'var(--teal)', 'Bovenkant van je persoonlijke Garmin-bereik.'],
-}
-export const timeKey = (k: Key) => ['sleep', 'deep', 'light', 'rem', 'awake'].includes(k)
-export const show = (k: Key, v?: number) =>
-  k === 'temp' && v != null ? (v >= 0.005 ? '+' : '') + number(Math.abs(v) < 0.005 ? 0 : v, 2) :
-  timeKey(k) ? dur(v != null ? v * 60 : undefined) : number(v, ['distanceDay','weightKg','bmi','muscleKg','fatPercent','bodyWater','temp', 'breath', 'vo2', 'vo2General'].includes(k) ? 1 : 0)
-export const daysFor = (data: Data, date: string, n: number) => {
-  const map = new Map(data.days.map((d) => [d.date, d]))
-  return range(date, n).map((d) => map.get(d) || ({ date: d } as Day))
-}
-export const actsFor = (data: Data, from: string, to: string) =>
-  data.acts.filter((a) => a.date >= from && a.date <= to)
 export const sortActs = (list: Activity[]) =>
   list.sort((a, b) => (b.date + b.clock).localeCompare(a.date + a.clock))
 export function combine(original: Data, inc: Data) {
@@ -403,7 +321,10 @@ function demoNight(d: Day, i: number): SleepTimeline {
   return {source:'garmin',segments,offsetMinutes}
 }
 
-export function demo(today: string): Data {
+// Made-up data. `minutes` is the time of day: what still has to happen today,
+// is not in it. Early in the morning the day begins at eight.
+export function demo(today: string, minutes = 990): Data {
+  const now = Math.min(1380, Math.max(480, minutes)), slots = Math.floor(now / 10), share = (now - 420) / 570
   let seed = 361
   const rnd = () => {
     seed = (seed * 16807) % 2147483647
@@ -539,10 +460,10 @@ export function demo(today: string): Data {
     })
   }
   const pulse = Array.from({ length: 144 }, (_, j) =>
-    j > 98 ? null : roll(j < 39 ? 50 : j > 74 && j < 82 ? 105 : 68, j < 39 ? 7 : 22),
+    j >= slots ? null : roll(j < 39 ? 50 : j > 74 && j < 82 ? 105 : 68, j < 39 ? 7 : 22),
   )
   const energy = Array.from({ length: 144 }, (_, j) =>
-    j > 98 ? null : Math.round(j < 42 ? 37 + j * 1.5 : 100 - ((j - 42) * 18) / 56),
+    j >= slots ? null : Math.round(j < 42 ? 37 + j * 1.5 : 100 - ((j - 42) * 18) / 56),
   )
   Object.assign(days.at(-1)!, {
     pulse,
@@ -556,12 +477,12 @@ export function demo(today: string): Data {
     rest: 48,
     hrv: 64,
     stress: 24,
-    battery: 82,
+    battery: energy[slots - 1]!,
     wakeBattery: 96,
     charged: 63,
-    drained: 18,
-    steps: 8432,
-    cal: 526,
+    drained: 100 - energy[slots - 1]!,
+    steps: Math.round(8432 * share),
+    cal: Math.round(526 * share),
     hrvAvg: 60,
   })
   // The fictitious records below are only read in demo mode.
@@ -575,7 +496,7 @@ export function demo(today: string): Data {
     d.ageGoal = d.fitnessAge ? 39 : undefined
     d.fatPercent = i%16===0 ? 21-i/86 : undefined
     d.napMinutes = i%9===1 ? 22 : undefined
-    if(d.date===today) d.stressCurve = Array.from({length:144},(_,j)=>j>98||j===56?null:Math.round((j<42?13:34)+(j>64 && j<76?30:0)+10*Math.sin(1.7*j)))
+    if(d.date===today) d.stressCurve = Array.from({length:144},(_,j)=>j>=slots||j===56?null:Math.round((j<42?13:34)+(j>64 && j<76?30:0)+10*Math.sin(1.7*j)))
     d.active = i % 4 === 2 ? 0 : 14 + (i * 13) % 46
     if (i % 7 && d.date !== today) d.journal = { rested: d.sleep! < 420 ? 2 : 3 + i % 3, caffeine: i % 3 === 0 }
     if (i % 7 === 1 || i % 7 === 5) {
@@ -585,5 +506,6 @@ export function demo(today: string): Data {
         discipline: 'Krachttraining', name: 'Krachttraining · hele lichaam', sec: 2510 + i % 6 * 60, rpe: 4+i%4, muscleRpe:5+i%4, hr: 113, fitSets: lifts})
     }
   })
-  return { days, acts: sortActs(acts) }
+  const over = (a: Activity) => Number(a.clock.slice(0, 2)) * 60 + Number(a.clock.slice(3)) + a.sec / 60
+  return { days, acts: sortActs(acts.filter(a => a.date < today || over(a) <= now)) }
 }

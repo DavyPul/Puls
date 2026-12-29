@@ -1,4 +1,4 @@
-import { cap, sports, type Activity, type Sport } from './core'
+import { cap, type Sport } from './core'
 const titles: Record<string, string> = {
   cycling: 'Fietsen',
   road_biking: 'Wielrennen',
@@ -81,22 +81,4 @@ export function discipline(raw: string, fallback: Sport) {
     .replace(/[ -]+/g, '_')
   if (!key || key === '[object_object]' || /^\d+$/.test(key)) return fallback
   return Object.hasOwn(titles, key) ? titles[key] : cap(key.replace(/_+/g, ' ')).slice(0, 100)
-}
-export const sportName = (a: Activity) => a.discipline || a.sport
-export function options(acts: Activity[]) {
-  const unique = new Set(acts.map(sportName))
-  const categories = sports.filter((s) => acts.some((a) => a.sport === s && sportName(a) !== s))
-  return [
-    ...categories.map((s) => 'Alle · ' + s),
-    ...Array.from(unique).sort((a, b) => a.localeCompare(b, 'nl')),
-  ]
-}
-export const matches = (a: Activity, s: string) =>
-  s === 'Alle sporten' || s === 'Alle · ' + a.sport || s === sportName(a)
-export function splitSessions(list: Activity[]) {
-  const ids = new Set(list.map((a) => a.garminId).filter(Boolean))
-  const sessions: Activity[] = [],
-    legs: Activity[] = []
-  for (const a of list) (a.parentId && ids.has(a.parentId) ? legs : sessions).push(a)
-  return { sessions, legs }
 }

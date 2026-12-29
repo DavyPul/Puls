@@ -64,11 +64,6 @@ export function normalizeNight(parts: SleepInterval[], from?: number, to?: numbe
   return result
 }
 
-export function hasSleepSummary(d: Day) {
-  return d.sleep!=null || d.sleepStart!=null || d.sleepEnd!=null || d.awakeCount!=null ||
-    d.score!=null || sleepStages.some(k=>d[k]!=null)
-}
-
 export function stageMinutes(segments: SleepInterval[]) {
   const totals: Record<SleepInterval['stage'],number> = { awake:0, rem:0, light:0, deep:0, unknown:0 }
   for (const p of segments) totals[p.stage] += (p.end - p.start) / minuteMs
@@ -127,52 +122,4 @@ export function fitNight(levels: SleepLevelMesg[], events: EventMesg[]): Day | u
   return withNight({date}, {
     source:'fit', segments, ...(first == null && levels[0].sleepLevel !== 'unmeasurable' ? {partialStart:true} : {})
   })
-}
-
-// A wellness ZIP may also contain workouts and other measurements. This import
-// fills missing sleep fields and keeps existing diary entries and summaries.
-export function nightImports(incoming: Day[], existing: Day[]) {
-  const saved = new Map(existing.map(d=>[d.date,d]))
-  const nights: Day[] = []
-  for (const day of incoming) {
-    if (!day.sleepTimeline) continue
-    const night: Day = {date:day.date, sleepTimeline:day.sleepTimeline}
-    const current=saved.get(day.date)
-    for (const key of ['sleepStart','sleepEnd','sleep','awakeCount',...sleepStages] as const) {
-      if (day[key]!=null && current?.[key]==null) night[key]=day[key]
-    }
-    nights.push(night)
-  }
-  return nights
-}
-
-// A night is labelled by the morning date. Negative minutes are on the
-// preceding evening. Never place phases on a clock using durations alone.
-export function nightWindow(day:Day){
-  const timeline=day.sleepTimeline
-  if(timeline){
-    const first=timeline.segments[0].start,last=timeline.segments.at(-1)!.end
-    const clock=(ms:number)=>localMinute(ms,timeline.offsetMinutes)+ms%minuteMs/minuteMs
-    const start=clock(first),end=clock(last)
-    const previous=localStamp(first,timeline.offsetMinutes).slice(0,10)<localStamp(last,timeline.offsetMinutes).slice(0,10)
-    const from=start-(previous?1440:0)
-    if(end>from) {
-      // A shared wall-clock scale cannot represent a repeated or missing hour.
-      const linear=Math.abs((end-from)*minuteMs-(last-first))<1
-      return {from,to:end,segments:linear?timeline.segments:undefined}
-    }
-  }
-  const {sleepStart,sleepEnd}=nightTimes(day)
-  if(sleepStart==null||sleepEnd==null||sleepStart===sleepEnd)return
-  return {from:sleepStart-(sleepStart>sleepEnd?1440:0),to:sleepEnd,segments:undefined}
-}
-
-export function zoomNight(timeline:SleepTimeline,focus?:number){
-  const {segments}=timeline
-  const first=segments[0].start,last=segments.at(-1)!.end
-  const width=120*minuteMs
-  const canZoom=last-first>width
-  if(!canZoom||focus==null)return {start:first,end:last,canZoom}
-  const start=Math.max(first,Math.min(last-width,focus-width/2))
-  return {start,end:start+width,canZoom}
 }

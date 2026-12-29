@@ -26,7 +26,14 @@ const requestShape=z.discriminatedUnion('action',[
 const scalar=z.number().finite().min(0).max(1e7)
 const profile=z.object({
   pref:z.object({name:z.string().max(80),steps:scalar,km:scalar,mins:scalar,sleep:scalar.max(24),
-    times:scalar,ftp:scalar.optional(),weight:scalar.optional()}).strict(),
+    times:scalar,ftp:scalar.optional(),weight:scalar.optional(),
+    goal:z.object({km:scalar.max(1000),sec:scalar,date:z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional()}).strict().optional(),
+    zones:z.array(z.object({sport:z.enum(['DEFAULT','RUNNING','CYCLING']),floors:z.array(scalar.max(260)).length(5),max:scalar.max(260).optional(),
+      rest:scalar.max(260).optional(),threshold:scalar.max(260).optional()}).strict()).max(6).optional(),
+    zonesAt:z.number().finite().min(0).optional(),
+    history:z.object({to:z.string().regex(/^\d{4}-\d{2}-\d{2}$/),done:z.boolean().optional()}).strict().optional(),
+    ui:z.object({theme:z.enum(['light','dark']).optional(),lang:z.enum(['nl','en','de','fr']).optional(),scene:z.string().max(40).optional(),streets:z.boolean().optional()}).strict().optional(),
+  }).strict(),
   favoriteKeys:z.array(z.enum(keys)).max(keys.length),
 }).strict()
 function validated(key:string,value:unknown):Entry|null {

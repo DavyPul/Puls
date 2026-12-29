@@ -1,4 +1,4 @@
-import {type Activity,type Sample,shift} from './core'
+import { type Activity, type Sample } from './core'
 import {gps,metres,type Fix,route} from './route-data'
 
 function subset(points:Fix[],n:number){
@@ -85,26 +85,4 @@ export function weatherFor(a:Activity,start:number,h:Hourly){
   const temp=integral('temp',span),wind=integral('wind',span)
   if(temp==null&&wind==null)throw Error('missing')
   return {temp,wind,sun:integral('sun',216000),rain:integral('rain',3600),flow:windOnRoute(a,sample)}
-}
-const cache=new Map<string,Promise<Hourly>>()
-export async function fetchWeather(a:Activity){
-  const points=a.points?.filter(gps)
-  if(!points?.length)throw Error('missing')
-  const mid=points[Math.floor(points.length/2)]
-  // Request one rounded area and whole days, never a trace, id, actual start time or measurements.
-  const start=Math.floor((a.startMs??Date.parse(a.date+'T'+a.clock))/1000)
-  const day=new Date(start*1000).toISOString().slice(0,10)
-  const end=shift(day,Math.min(7,Math.ceil(Math.max(a.sec,a.points?.at(-1)?.sec??0)/86400)))
-  const recent=Date.now()/1000-start<86400*9
-  const service=recent?'https://api.open-meteo.com/v1/forecast':'https://archive-api.open-meteo.com/v1/archive'
-  const params=new URLSearchParams({latitude:mid.y.toFixed(1),longitude:mid.x.toFixed(1),start_date:day,end_date:end,
-    hourly:'temperature_2m,wind_speed_10m,wind_direction_10m,rain,sunshine_duration',timeformat:'unixtime',timezone:'GMT'})
-  const url=service+'?'+params
-  if(!cache.has(url)){
-    if(cache.size>=64)cache.delete(cache.keys().next().value!)
-    cache.set(url,fetch(url,{credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(14000)})
-      .then(async r=>{if(!r.ok)throw Error('weather');return (await r.json() as {hourly:Hourly}).hourly}))
-  }
-  try{return weatherFor(a,start,await cache.get(url)!)}
-  catch(e){cache.delete(url);throw e}
 }

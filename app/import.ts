@@ -22,6 +22,8 @@ import { parseGarmin, validDate, num, deviation, countValue } from './garmin'
 import { backupSchema } from './records'
 import { unzipSync } from 'fflate'
 import { discipline } from './sports'
+import { along, bestDistances, bestPowers } from '../health/track'
+import type { Lap } from './core'
 const norm = (s: string) =>
   s
     .toLowerCase()
@@ -253,7 +255,13 @@ async function fitData(bytes: Uint8Array): Promise<Data> {
   const { Decoder, Stream } = await import('@garmin/fitsdk')
   const reader = new Decoder(Stream.fromByteArray(bytes))
   if (!reader.isFIT() || !reader.checkIntegrity()) throw Error('Ongeldig of onvolledig FIT-bestand.')
-  const { messages: m } = reader.read({ convertTypesToStrings: true, convertDateTimesToDates: true })
+  const { messages: m } = reader.read({ convertTypesToStrings: true, convertDateTimesToDates: true, includeUnknownData: true })
+  // Undocumented by Garmin: message 140 holds the results shown after an activity.
+  const extra = ((m as unknown as Record<string, Record<string, unknown>[]>)['140'] ?? []).at(-1)
+  const own = (field: number, low: number, high: number) => {
+    const v = Number(extra?.[field])
+    return Number.isFinite(v) && v >= low && v <= high ? v : undefined
+  }
   const stepDays = fitSteps(m.monitoringMesgs ?? [], m.monitoringInfoMesgs)
   if (m.sleepLevelMesgs?.length && !m.sessionMesgs?.length && !m.napEventMesgs?.length) {
     const night = fitNight(m.sleepLevelMesgs, m.eventMesgs ?? [])
@@ -284,6 +292,7 @@ async function fitData(bytes: Uint8Array): Promise<Data> {
           alt: rec.enhancedAltitude ?? rec.altitude,
           power: rec.power,
           rpm: rec.cadence,
+          d: rec.distance != null && rec.distance >= 0 ? Math.round(rec.distance * 10) / 10 : undefined,
           speed: velocity == null ? undefined : velocity * 3.6,
           x: rec.positionLong != null ? (rec.positionLong * 180) / 2 ** 31 : undefined,
           y: rec.positionLat != null ? (rec.positionLat * 180) / 2 ** 31 : undefined,
@@ -308,9 +317,33 @@ async function fitData(bytes: Uint8Array): Promise<Data> {
       zones = Array.isArray(zs)
         ? zs.slice(zs.length >= 6 ? 1 : 0, zs.length >= 6 ? 6 : 5).map((x) => Number(x) || 0)
         : undefined
+    const running = sport === 'Hardlopen' || sport === 'Wandelen'
+    const limited = (v: unknown, low: number, high: number) => typeof v === 'number' && Number.isFinite(v) && v > low && v <= high ? v : undefined
+    const turns = limited(sess.avgCadence, 0, 250)
+    const laps = (m.lapMesgs ?? []).flatMap((lap): Lap[] => {
+      const t = lap.startTime ?? lap.timestamp, time = lap.totalTimerTime ?? lap.totalElapsedTime
+      if (t == null || +t < +start || +t > +start + (sess.totalElapsedTime || sec) * 1000 || !(time! > 0)) return []
+      return [defined({ sec: Math.round(time! * 10) / 10, km: lap.totalDistance ? lap.totalDistance / 1000 : undefined, hr: lap.avgHeartRate || undefined,
+        maxHr: lap.maxHeartRate || undefined, power: lap.avgPower || undefined, rpm: lap.avgCadence || undefined }) as Lap]
+    }).slice(0, 400)
+    const km = sess.totalDistance != null ? sess.totalDistance / 1000 : undefined
+    const path = sport === 'Hardlopen' && km ? along(points, km) : undefined
+    const oxygen = own(7, 65536, 65536 * 30), rest = own(9, 0, 14400)
     acts.push(
       defined({
         hrLimits,startMs:+start,
+        load: limited(sess.trainingLoadPeak, 0, 3000) && Math.round(sess.trainingLoadPeak!),
+        aerobic: limited(sess.totalTrainingEffect, 0, 5), anaerobic: limited(sess.totalAnaerobicTrainingEffect, 0, 5),
+        spm: running && turns ? Math.round(2 * (turns + (sess.avgFractionalCadence ?? 0))) : undefined,
+        stride: running && limited(sess.avgStepLength, 100, 3000) ? sess.avgStepLength! / 1000 : undefined,
+        contact: running ? limited(sess.avgStanceTime, 50, 1000) : undefined,
+        bounce: running && limited(sess.avgVerticalOscillation, 10, 400) ? sess.avgVerticalOscillation! / 10 : undefined,
+        breath: limited(sess.enhancedAvgRespirationRate, 4, 100),
+        vo2: oxygen ? Math.round(oxygen * 35 / 65536) / 10 : undefined,
+        recoveryHours: rest ? Math.round(rest / 60) : undefined,
+        laps: laps.length > 1 ? laps : undefined,
+        best: path && bestDistances(path),
+        powerBest: sport === 'Fietsen' ? bestPowers(points) : undefined,
         weather:conditions?defined({temp:conditions.temperature,wind:conditions.windSpeed==null?undefined:conditions.windSpeed*3.6,
           direction:conditions.windDirection,condition:conditions.condition==null?undefined:String(conditions.condition)}):undefined,
         id: 'f' + date + clock + sport,
@@ -319,7 +352,7 @@ async function fitData(bytes: Uint8Array): Promise<Data> {
         sport,
         sec: Math.round(sec),
         name: sport + ' · ' + clock,
-        km: sess.totalDistance != null ? sess.totalDistance / 1000 : undefined,
+        km,
         climb: sess.totalAscent,
         hr: sess.avgHeartRate,
         maxHr: sess.maxHeartRate,

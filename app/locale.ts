@@ -7,12 +7,14 @@ export function selected():Language{
   }catch{}
   return 'nl'
 }
-export const lang=selected()
-export const locale={nl:'nl-BE',fr:'fr-BE',en:'en-GB',de:'de-DE'}[lang]
-const direct=new Set<string>()
-export const alreadyLocalized=(s:string)=>direct.has(s)
-export function l(nl:string,en:string,de:string,fr:string){
-  const value={nl,en,de,fr}[lang]
-  if(lang!=='nl')direct.add(value)
-  return value
+const regions={nl:'nl-BE',fr:'fr-BE',en:'en-GB',de:'de-DE'} as const
+// Live bindings: every module sees a new language without reloading the page.
+export let lang:Language=selected()
+export let locale:string=regions[lang]
+export function setLanguage(next:Language){
+  if(next===lang)return false
+  lang=next
+  locale=regions[next]
+  try{localStorage.setItem('puls.language',next)}catch{}
+  return true
 }

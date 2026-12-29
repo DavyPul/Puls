@@ -23,33 +23,3 @@ export function stepWeek(days: Day[], anchor: string, today: string) {
     canAdvance: end < today,
   }
 }
-
-export function changeStepWeek(anchor: string, direction: -1 | 1, today: string) {
-  const next = shift(anchor, direction * 7)
-  return next > today ? today : next
-}
-
-// One contiguous missing span per pass. Live sync already covers today.
-// A recorded zero is complete. Remember empty responses to avoid polling them.
-export function stepGap(days: Day[], anchor: string, today: string,
-  checked: Record<string, number> = {}, now = Date.now()) {
-  const { rows } = stepWeek(days, anchor, today)
-  const dates: string[] = []
-  for (const {date, steps} of rows) {
-    if (date < today && steps == null && (checked[date] == null || now - checked[date] >= 86400000))
-      dates.push(date)
-    else if (dates.length) break
-  }
-  if (dates.length) return { dates, end: dates.at(-1)! }
-}
-
-// Another sync can finish while this one is in flight. Fill only remaining gaps.
-export function newStepDays(existing: Day[], dates: string[], incoming: Day[]): Day[] {
-  const missing = new Set(dates)
-  for (const day of existing) if (stepCount(day.steps)) missing.delete(day.date)
-  const days: Day[] = []
-  for (const {date,steps} of incoming) {
-    if (stepCount(steps) && missing.delete(date)) days.push({date,steps})
-  }
-  return days
-}

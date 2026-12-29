@@ -23,10 +23,6 @@ export function freshState(): Saved {
   }
 }
 
-export function exportBackup({ days, acts }: Data) {
-  return JSON.stringify({ cadans: 1, data: { days, acts } })
-}
-
 type Vault = { lock: CryptoKey; iv: Uint8Array<ArrayBuffer>; encrypted: ArrayBuffer }
 let db: Promise<IDBDatabase> | undefined
 function conn(blocked?:()=>void){return db??=openRecords(undefined,blocked)}
@@ -109,7 +105,7 @@ export function pauseLabel(end:number){
   return end===Infinity?'Garmin gaf geen hervattijd op. Automatische aanvragen zijn gepauzeerd. Controleer je sleutel en verbind opnieuw.':
     'Garmin vraagt een pauze van minstens '+Math.max(1,Math.ceil((end-Date.now())/60000))+' min.'
 }
-export async function remote(key: string, date: string, days: number, file?: string, cursor?: number, metric?: 'vo2' | 'sleep' | 'delta' | 'steps',parts?:import('./delta').Part[], live=false) {
+export async function remote(key: string, date: string, days: number, file?: string, cursor?: number, metric?: import('./garmin-gateway').GarminInput['metric'],parts?:import('./delta').Part[], live=false) {
   const start=Date.now(),pause=garminUntil()
   if(pause>start)throw new GarminError(429,pauseLabel(pause),pause)
   if(denied===key)throw new GarminError(403,'Controleer je Garmin-sleutel en verbind opnieuw.',Infinity)

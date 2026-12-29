@@ -1,5 +1,5 @@
 import type { Saved } from './store'
-import { deferred, sortActs, type Activity, type Data, type Day, type Sample } from './core'
+import { deferred, sortActs, type Activity, type Data, type Sample } from './core'
 import { documents, equal, mergeField, snapshot, type Entry } from './cloud-model'
 
 // Separate points and only keep the previous
@@ -218,29 +218,4 @@ export function hydrate(real:Data,paths:Map<string,Sample[]>):Data{
     delete copy[deferred]
     return copy
   })}
-}
-export function requiredTracks(acts:Activity[],panel?:string,id?:string){
-  const chosen=acts.find(a=>a.id===id)
-  const candidates=panel==='activity'&&chosen?[chosen,...(chosen.sport==='Fietsen'?acts.filter(a=>a.sport==='Fietsen'&&a.id!==chosen.id&&a.date+a.clock<chosen.date+chosen.clock&&(a[deferred]||a.points?.length)).slice(0,30):[])]:
-    panel==='records'?acts.filter(a=>a.sport==='Hardlopen'):
-    panel==='patterns'?acts.filter(a=>a.sport==='Fietsen'):
-    panel==='compare'||panel==='cloud'?acts:[]
-  return candidates.filter(a=>a[deferred]&&!a.points).map(a=>a.id)
-}
-export async function selfTest(){
-  const name='puls-check-'+crypto.randomUUID()
-  const db=await openRecords(name)
-  const second=await openRecords(name)
-  try{
-    const one=repository(db),two=repository(second),date='2026-01-02'
-    const initial:Saved={real:{days:[{date}],acts:[]},demo:false,pref:{name:'',steps:0,km:0,times:0,mins:0,sleep:8},favoriteKeys:[],last:''}
-    await one.save(initial)
-    const s=(await two.read())!
-    const updated=(snapshot:Saved,d:Day)=>({...snapshot,real:{days:[d],acts:[]}})
-    await one.save(updated(initial,{date,weightKg:80}))
-    await two.save(updated(s,{date,labCheck:4}))
-    const d=(await one.read())?.real.days[0]
-    if(d?.weightKg!==80||d.labCheck!==4)throw Error('Opslagcontrole mislukt.')
-    return 'Geslaagd. Twee vensters behielden de weging en de check-in.'
-  }finally{second.close();db.close();indexedDB.deleteDatabase(name)}
 }

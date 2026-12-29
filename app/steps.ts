@@ -169,36 +169,3 @@ export function stepSummary(rows: StepHour[]) {
   }
   return { total, peak, available }
 }
-
-// A uniform sub-hour chart is only possible if all intervals have the same
-// width and align to the grid. Irregular readings keep their actual spans.
-export function detailSlots(row: StepHour) {
-  const size = row.intervals[0]?.[1]
-  if (!size || size >= 60 || 60 % size || row.intervals.some(([m,s]) => m % size || s !== size)) return
-  const values = Array<number | undefined>(60 / size).fill(undefined)
-  for (const [m,,n] of row.intervals) {
-    const i = (m % 60) / size
-    values[i] = (values[i] ?? 0) + n
-  }
-  return { size, values }
-}
-
-// Generated on demand for the labelled demo. Never saved to the athlete's day.
-export function exampleSteps(total: number, date: string): StepInterval[] {
-  const seed = Number(date.slice(-2)) || 1
-  const weights = Array.from({length: 1440}, (_, m) => {
-    const wave = (peak: number, width: number) => Math.max(0, 1 - Math.abs(m - peak) / width)
-    const routine = wave(444 + seed, 38) + wave(511, 18) * .5 + wave(748 - seed, 31) * 1.5 +
-      wave(907, 33) * .42 + wave(1050 + seed, 53) * 1.25 + wave(1192, 33) * .68
-    return (routine + (m > 400 && m < 1340 && (m * 7 + seed) % 46 < 5 ? .3 : 0)) *
-      (.65 + .35 * Math.sin(17 * m + seed) + .2 * Math.cos(m / 5))
-  })
-  const all = weights.reduce((s,n) => s+n, 0)
-  let sum = 0, used = 0
-  return weights.map((weight, i) => {
-    sum += weight
-    const next = Math.round(total * sum / all), value = next - used
-    used = next
-    return [i, 1, value, 0]
-  })
-}

@@ -1,5 +1,4 @@
 import {metres} from './route-data'
-import {detectClimbs} from './cycling-analysis'
 import {roads} from './roads.js'
 import {tileKeys} from './openmap.js'
 
@@ -147,24 +146,4 @@ export function lookup(c,area){
   const places=(area.places||[]).map(p=>({...p,dist:metres(p,end)})).filter(p=>p.dist<750).sort((a,b)=>a.dist-b.dist)
   const place=places[0],alt=places.find(p=>p.name!==place?.name)
   if(place&&place.dist<600&&(!alt||alt.dist-place.dist>100))return {name:place.name,source:'place',metres:Math.round(place.dist)}
-}
-// Synthetic times and altitude to exercise the actual detector over the
-// public road shapes. No artificial links between physically separate hills.
-export function examples(){
-  return roads.map((r,j)=>{
-    const points=[]
-    const legs=r.path.slice(1).map((p,i)=>metres(r.path[i],p)),length=legs.reduce((s,n)=>s+n,0)
-    const gain=[43,61,42,91,46][j]
-    let d=0
-    for(let i=0;i<legs.length;i++){
-      const a=r.path[i],b=r.path[i+1],n=Math.ceil(legs[i]/12)
-      for(let k=i?1:0;k<=n;k++){
-        const f=k/n,t=d+f*legs[i],q=t/length
-        points.push({x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f,sec:t/(3+j*.23),speed:(3+j*.23)*3.6,
-          alt:32+gain*(q-.04*Math.sin(q*2*Math.PI)),hr:135+24*q,power:232+35*Math.sin(q*3.1),rpm:75-6*q})
-      }
-      d+=legs[i]
-    }
-    return detectClimbs(points).climbs[0]
-  })
 }
