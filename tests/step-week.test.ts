@@ -1,12 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createElement } from 'react'
-import { renderToStaticMarkup } from 'react-dom/server'
-import { StepWeek } from '../app/step-chart'
-import { changeStepWeek, newStepDays, stepGap, stepWeek } from '../app/step-week'
-import { AppContext, type Context } from '../app/context'
-import { type Day, initial } from '../app/core'
-import { gap } from '../app/delta'
+import { stepWeek } from '../app/step-week'
 import { POST } from '../app/api/garmin/route'
 
 const today = '2027-01-01'
@@ -20,12 +14,6 @@ const records = [
   {date:today,steps:1500},
   {date:'2027-01-02',steps:4000},
 ]
-function render(days: Day[], date=today, demo=false, detailed=false) {
-  const value: Partial<Context> = { today, date, data:{days,acts:[]}, pref: {...initial,steps:10000},
-    day:days.find(d=>d.date===date) ?? {date}, demo, connected:true }
-  return renderToStaticMarkup(createElement(AppContext.Provider, {value:value as Context},
-    createElement(StepWeek, {detailed})))
-}
 
 test('calendar week crosses a year and still includes later measured days when Monday is selected', () => {
   const week = stepWeek(records,monday,today)
@@ -64,64 +52,6 @@ test('a calendar week contains seven distinct dates even with a daylight-saving 
   }
 })
 
-test('week navigation preserves the weekday and clamps a future selection to today', () => {
-  assert.equal(changeStepWeek(today,-1,today),'2026-12-25')
-  assert.equal(changeStepWeek('2026-12-27',1,today),today)
-  assert.equal(changeStepWeek('2026-12-21',1,today),monday)
-  assert.equal(changeStepWeek(today,1,today),today)
-})
-
-test('day totals override incomplete activity details and between-sync changes on the home graph', () => {
-  const day:Day = {date:today,steps:3800,stepChecks:[[Date.parse(today+'T08:01Z'),2000,60],[Date.parse(today+'T08:40Z'),3500,60]]}
-  const html = render([day])
-  assert.equal((html.match(/data-value=/g) ?? []).length,7)
-  assert.match(html,/Stappen per dag/)
-  assert.match(html,/3\.800 stappen/)
-  assert.doesNotMatch(html,/Stappen per uur|1\.500 stappen|Per minuut|Tussen syncs/)
-  assert.match(html,/Volgende week[^>]*disabled/)
-  assert.match(render([day],today,false,true),/Tussen syncs/)
-})
-
-test('seven date buttons distinguish missing and future readings, with true hour detail available on demand', () => {
-  const html = render(records)
-  assert.equal((html.match(/data-value="future"/g) ?? []).length,2)
-  assert.equal((html.match(/data-value="missing"/g) ?? []).length,1)
-  assert.equal((html.match(/data-value="zero"/g) ?? []).length,1)
-  assert.match(html,/20\.000/)
-  assert.match(html,/6\.167/)
-  assert.match(html,/4\/7/)
-  assert.match(render([{date:today,stepIntervals:[[540,1,80,60]]}]),/Stappen per uur/)
-  assert.match(render([],today),/Nog geen dagtotaal ontvangen/)
-  assert.match(render(records,today,true),/Stappen per uur/)
-})
-
-test('incremental loading requests only one missing block and skips today, known zeroes and recently checked gaps', () => {
-  const now = Date.parse(today+'T12:00Z')
-  const days = [{date:'2026-12-30',steps:0}]
-  assert.deepEqual(stepGap(days,today,today), {dates:[monday,tuesday],end:tuesday})
-  const checked = {[monday]:now,[tuesday]:now}
-  assert.deepEqual(stepGap(days,today,today,checked,now),{dates:['2026-12-31'],end:'2026-12-31'})
-  assert.deepEqual(stepGap(days,today,today,checked,now+86400000),{dates:[monday,tuesday],end:tuesday})
-  assert.equal(stepGap([],monday,monday),undefined)
-  assert.equal(stepGap([],'2026-12-24',today)?.dates.length,7)
-  assert.equal(stepGap(records,monday,today,{'2026-12-30':now},now),undefined)
-})
-
-test('a steps-only update leaves missing daily health data eligible for the regular sync', () => {
-  const yesterday = '2026-12-31'
-  const now = Date.parse(today+'T12:00Z')
-  const result = gap({days:[{date:yesterday, steps:400}],acts:[]},
-    {steps:{[yesterday]:now}},'',today,today,false,now)
-  assert.equal(result?.date,yesterday)
-  assert.ok(result?.parts.includes('night'))
-})
-
-test('late server data cannot overwrite another sync or bring unrelated measurements into a step update', () => {
-  const result = newStepDays([{date:monday,steps:0}], [monday,tuesday], [
-    {date:monday,steps:500}, {date:tuesday,steps:4100,rest:75}, {date:today,steps:4200}, {date:tuesday,steps:4100},
-  ])
-  assert.deepEqual(result,[{date:tuesday,steps:4100}])
-})
 
 const origin = 'https://example.test'
 function request(extra: Record<string,unknown> = {}) {

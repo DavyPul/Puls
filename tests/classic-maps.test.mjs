@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {roads} from '../app/roads.js'
-import {localRecord,remembered,resultLabel} from '../app/climb-names.js'
-import {examples} from '../app/matching.js'
+import {localRecord,remembered} from '../app/climb-names.js'
+import {examples} from './support/climbs'
 import {localName,matchTrail,lookup,nearby} from '../app/matching.js'
 import {tileKeys,tileXY,toPoint,urlFor,decodeTile,makeTiles} from '../app/openmap.js'
 import {validate,backup,records} from '../app/lab-backup.js'
@@ -55,13 +55,11 @@ test('een wielernaam op basis van de weg is streekgebonden',()=>{
 test('onderscheid tussen pas, nabijgelegen top, plaats en onbekend',()=>{
   const top={...sample.profile.at(-1),name:'Top X',kind:'peak'}
   const near=lookup(sample,area([],[top]))
-  assert.equal(resultLabel(near,1,false),'Bij Top X')
+  assert.deepEqual([near.source,near.name],['near','Top X'])
   assert.equal(lookup(sample,area([],[{...top,kind:'saddle'}])).source,'landmark')
   assert.equal(lookup(sample,area([],[top,{...top,name:'Andere top'}])),undefined)
-  assert.equal(resultLabel(lookup(sample,area([],[],[top])),1,false),'Helling bij Top X')
+  assert.equal(lookup(sample,area([],[],[top])).source,'place')
   assert.equal(lookup(sample,area([],[],[{...top,y:top.y+.1}])),undefined)
-  assert.equal(resultLabel(undefined,1,false),'Beklimming 2')
-  assert.equal(resultLabel(undefined,1,true),'Demohelling 2')
 })
 test('onvolledige kaart geeft geen onterechte zekerheid en laat lokale herkenning werken',()=>{
   const a=nearby(practice[0],new Map())

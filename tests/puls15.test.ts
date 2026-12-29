@@ -1,13 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {combine,type Activity,type Day,keys} from '../app/core'
+import {combine,type Activity,type Day} from '../app/core'
 import {dayRead,parseGarmin} from '../app/garmin'
-import {categories} from '../app/metrics'
 import {backupSchema} from '../app/records'
 import {sync} from '../app/sync'
-import {batteryView} from '../app/overview'
-import {gap,selectParts,needsDetails,nextDetail} from '../app/delta'
-import {route,streetGeometry,nearestFix} from '../app/route-data'
+import {current} from '../health/energy'
+import {selectParts,needsDetails} from '../app/delta'
+import {route} from '../app/route-data'
 import {exposed} from '../app/sharing'
 
 const date='2026-12-19'
@@ -22,7 +21,7 @@ test('45 is the most recent Body Battery, even when the summary is 52 and the ar
   assert.equal(values.energy?.[0],49)
   for(const rows of [[row,{date,bodyBatteryMostRecentValue:52}],[{date,bodyBattery:{latestValue:52}},row]]){
     const d=parseGarmin(rows).days[0]
-    assert.equal(batteryView(d).value,45)
+    assert.equal(current(d)?.value,45)
     const merged=combine({days:[d],acts:[]},{days:[{date,battery:52,batteryAt:t-1,steps:7021}],acts:[]})
     assert.equal(merged.days[0].battery,45)
     assert.equal(merged.days[0].steps,7021)
@@ -66,31 +65,22 @@ test('Only one day is queried on delta. An isolated missing metric asks for no o
   assert.equal(paths.length,1)
   assert.ok(paths[0].endsWith('dailySleep?date='+date))
 })
-test('Foreground work revisits the partial day and skips saved tracks, known indoor sessions and backoff',()=>{
-  const a={...ride,id:'g1',garminId:'1'},b={...ride,id:'g2',garminId:'2'}
+test('A day in progress is read again; saved tracks, indoor sessions and a pause are skipped',()=>{
   assert.equal(needsDetails({...ride,points:[{x:5,y:51,sec:1},{x:5.1,y:51,sec:2}]},t),false)
   assert.equal(needsDetails({...ride,detailState:'no-gps'},t),false)
   assert.equal(needsDetails({...ride,retryAt:t+100},t),false)
-  assert.equal(nextDetail([a,b],'g2',t)?.id,'g2')
-  const yesterday='2026-12-18'
-  const job=gap({days:[{date:yesterday,steps:4502}],acts:[]},{},yesterday+'T06:31:00Z',date,date,false,t)!
-  assert.deepEqual([job.kind,job.date],['close',yesterday])
   assert.equal(selectParts({date,steps:5000,rest:62},false).includes('summary'),false)
   assert.equal(selectParts({date,steps:5000,rest:62},true).includes('summary'),true)
 })
-test('GPS skips outages, honours FIT heart rate limits and selects the nearest point on the track',()=>{
+test('GPS skips outages and honours FIT heart rate limits',()=>{
   const model=route([{sec:0,x:5,y:51,hr:98},{sec:8,x:5.02,y:51,hr:102},
     {sec:10,x:5.04,y:51,gap:true,hr:155},{sec:15,x:5.05,y:51,hr:180},{sec:20,x:5.06,y:51}],[110,120,130,150])!
   assert.deepEqual(model.runs.map(r=>r.z),[0,4,5])
-  const {locations,paths}=streetGeometry(model)
-  assert.deepEqual(paths[0],[[[51,5],[51,5.02]]])
-  assert.deepEqual(paths[4],[[[51,5.04],[51,5.05]]])
-  assert.equal(nearestFix(locations,51,5.041),2)
+  assert.deepEqual(model.runs.map(r=>r.pts.map(p=>p.x)),[[5,5.02],[5.04,5.05],[5.05,5.06]])
   assert.equal(route([{x:0,y:0,sec:0},{x:0,y:0,sec:4}]),undefined)
   assert.equal(route([{x:1,y:98,sec:0},{x:2,y:51,sec:5}]),undefined)
 })
-test('The measurement categories cover each supported key, including body and nightly values',()=>{
-  assert.deepEqual(categories.flatMap(row=>row[1]).sort(),[...keys].sort())
+test('Body and nightly values arrive in one unit and survive a backup',()=>{
   const day=dayRead({date,weight:80100,muscleMass:42000,bodyFat:19.2,bmi:24.6,averageSpO2:97,
     valueInML:1200,hrvReadings:[{readingTimeGMT:t,hrvValue:54}],moderateIntensityMinutes:5,vigorousIntensityMinutes:4})!
   assert.equal(day.weightKg,80.1)

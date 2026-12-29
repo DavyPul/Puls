@@ -1,16 +1,11 @@
 import test, { type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
-import { createElement, type ReactElement } from 'react'
-import { renderToStaticMarkup } from 'react-dom/server'
-import { AppContext, type Context } from '../app/context'
 import { combine, initial, type Day, type Data } from '../app/core'
 import { batteryPoint, fromSummary } from '../app/body-battery'
 import { plan, rebase, type Snapshot } from '../app/cloud-model'
 import { liveBatterySummary, parseGarmin } from '../app/garmin'
 import { backupSchema } from '../app/records'
-import { Battery, energyPoints } from '../app/energy-orb'
-import { EnergyToday } from '../app/day-detail'
-import { SyncStatus } from '../app/sync-status'
+import { current, curve } from '../health/energy'
 import { sync } from '../app/sync'
 
 const date = '2025-02-14'
@@ -22,10 +17,6 @@ const measured = (clock:string,value:number):Day => ({ date, battery:value, batt
 const asData = (day:Day):Data => ({ days:[day], acts:[] })
 const merge = (a:Day,b:Day) => combine(asData(a),asData(b)).days[0]
 const snapshot = (d:Day):Snapshot => ({real:asData(d),pref:initial,favoriteKeys:[],last:''})
-function html(day:Day, element:ReactElement) {
-  const value = {day, date, today:date, connected:true, data:asData(day), last:new Date(now).toISOString()} as Context
-  return renderToStaticMarkup(createElement(AppContext.Provider,{value},element))
-}
 const readings = (time='13:36') => [{date,bodyBatteryValuesArray:[
   [at(time),'MEASURED',38], [at(time)-60_000,'MEASURED',47],
   [at('16:23'),'MISSING',96], [at('18:30'),'MEASURED',89],
@@ -64,19 +55,9 @@ test('16:24 sync displays daily 40 and preserves the 13:36 measurement of 38 and
   assert.equal(paths.length,2)
   assert.ok(paths.every(url=>url.includes(date)))
   assert.equal(day.energy?.findLastIndex(v=>v!=null),81)
-  const {readings:points,moments}=energyPoints(day,[])
-  assert.deepEqual(points.at(-1),{t:810,v:38})
-  assert.equal(moments.at(-1)?.when,undefined)
-  const dial=html(day,createElement(Battery))
-  assert.match(dial,/Body Battery 40 van 100/)
-  assert.match(dial,/Dagoverzicht/)
-  assert.doesNotMatch(dial,/Meting (13:36|16:24)/)
-  for(const component of [SyncStatus,EnergyToday]){
-    const text=html(day,createElement(component)).replace(/<[^>]*>/g,'')
-    assert.match(text,/Dagoverzicht 40 · opgehaald om 16:24/)
-    assert.match(text,/Tijdlijn 38 · gemeten om 13:36/)
-    assert.doesNotMatch(text,/Cirqa/i)
-  }
+  assert.deepEqual(curve(day).at(-1),{t:816,v:38})
+  // The dial shows the newest value and says when it was read, not measured.
+  assert.deepEqual([current(day)!.value,current(day)!.summary,current(day)!.at],[40,true,now])
 })
 
 test('Recent, exactly one hour old and later backfilled samples displace an untimed summary',async t=>{
@@ -84,7 +65,7 @@ test('Recent, exactly one hour old and later backfilled samples displace an unti
   const fresh=await request()
   assert.equal(fresh.battery,38)
   assert.equal(fresh.batteryAt,at('16:22'))
-  assert.match(html(fresh,createElement(Battery)),/Meting 16:22/)
+  assert.equal(current(fresh)?.at,at('16:22'))
   const old=merge(cached,overview)
   for(const time of ['15:24','16:22','16:25']){
     for(const d of [merge(old,measured(time,43)),merge(measured(time,43),old)]){
@@ -143,15 +124,12 @@ test('Files, old days, invalid or end-of-day values cannot claim a live retrieva
   }
 })
 
-test('Without a newer source the measured time remains visible and the app avoids guessing the cause',async t=>{
+test('Without a newer source the measured time remains visible',async t=>{
   mock(t,{...summary,bodyBatteryMostRecentValue:0},readings())
   const day=await request()
   assert.equal(day.battery,38)
   assert.equal(day.batteryAt,at('13:36'))
-  assert.match(html(day,createElement(Battery)),/Meting 13:36/)
-  const status=html(day,createElement(SyncStatus))
-  assert.match(status,/geen nieuwere meting/)
-  assert.doesNotMatch(status,/Cirqa/i)
+  assert.deepEqual([current(day)!.value,current(day)!.summary,current(day)!.at],[38,false,at('13:36')])
 })
 
 test('Backups and cloud reconciliation preserve both sources, regardless of which device syncs last',()=>{

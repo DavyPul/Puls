@@ -1,10 +1,10 @@
 import test,{type TestContext} from 'node:test'
 import assert from 'node:assert/strict'
-import {type Activity,type Data,empty} from '../app/core'
-import {type Part,mergeLive,nextDetail,recentActivityStart,selectParts} from '../app/delta'
+import {type Activity,type Data,empty,initial} from '../app/core'
+import {type Part,mergeLive,needsDetails,recentActivityStart,selectParts} from '../app/delta'
 import {liveFormat,readLiveSync} from '../app/live-sync'
 import {sync} from '../app/sync'
-import {splitSessions} from '../app/sports'
+import {open} from '../health/book'
 
 const today='2025-02-14', yesterday='2025-02-13'
 const now=Date.parse('2025-02-14T16:24:00+01:00')
@@ -68,12 +68,12 @@ test('A walk approved today appears on yesterday after an ordinary sync, even on
   }
   assert.equal(previews,3)
   assert.equal(local.days[1].battery,40)
-  assert.deepEqual(splitSessions(local.acts).sessions.map(a=>a.garminId).sort(),['11','12'])
+  assert.deepEqual(open(local,initial).on(yesterday).map(a=>a.garminId).sort(),['11','12'])
   const added=local.acts.find(a=>a.garminId==='12')!
   assert.equal(added.date,yesterday)
   assert.equal(added.sport,'Wandelen')
-  assert.equal(nextDetail(local.acts,undefined,now)?.garminId,'12')
-  assert.equal(nextDetail(local.acts.map(a=>({...a,detailState:'done'})),undefined,now),undefined)
+  assert.deepEqual(local.acts.filter(a=>needsDetails(a,now)).map(a=>a.garminId),['12'])
+  assert.ok(!local.acts.some(a=>needsDetails({...a,detailState:'done'},now)))
   const lists=calls.filter(u=>u.pathname.endsWith('/search/activities'))
   assert.equal(lists.length,3)
   assert.ok(lists.every(u=>u.searchParams.get('startDate')==='2025-02-07' &&

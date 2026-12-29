@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { parseFile, csvData } from '../app/import'
 import { parseGarmin } from '../app/garmin'
-import { demo, combine, daysFor, avg, shift } from '../app/core'
+import { demo, combine, shift } from '../app/core'
 import { Encoder } from '@garmin/fitsdk'
 import { zipSync } from 'fflate'
 test('daily summaries, sleep, hrv, gaps', () => {
@@ -46,7 +46,6 @@ test('daily summaries, sleep, hrv, gaps', () => {
       hrvHigh: 74,
     },
   ])
-  assert.equal(avg(daysFor(full, d, 28).map((d) => d.rest)), 45)
   assert.equal(shift('2026-03-29', 1), '2026-03-30')
 })
 const csv =

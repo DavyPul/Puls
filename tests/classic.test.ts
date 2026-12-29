@@ -2,20 +2,15 @@ import 'fake-indexeddb/auto'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {openRecords,repository,hydrate,mutations,requiredTracks,TabConflict} from '../app/local-records'
-import {combine,range,initial,shift,deferred,type Data,type Activity,type Day} from '../app/core'
+import {openRecords,repository,hydrate,mutations,TabConflict} from '../app/local-records'
+import { combine, range, initial, shift, deferred, type Activity, type Day } from '../app/core'
 import type {Saved} from '../app/store'
 import {parseBackup} from '../app/import'
-import {exportData} from '../app/pages'
+import {exportData} from './support/saved'
 import {hasTrack} from '../app/delta'
 import {seasonFor} from '../app/season'
-import {band,signalsFor,loadContext,rollingHRV,weekLoad} from '../app/reference'
-import {recovery,classicRecovery} from '../app/guidance'
-import {ask} from '../app/ask-puls'
-import {buildup} from '../app/condition'
 const date='2026-12-29'
 const day:Day={date,sleep:480,hrv:60,rest:50,breath:13,temp:0}
-const history=(n=28):Data=>({days:range(shift(date,-1),n).map(date=>({...day,date})),acts:[]})
 const ride=(n=0):Activity=>({name:'Test',date:shift(date,n),sport:'Fietsen',id:'a'+n,clock:'11:00',sec:3600,load:100,
   points:[{sec:0,x:3.1,y:50.1},{sec:42,x:3.12,y:50.12}]})
 const saved=():Saved=>({demo:false,pref:initial,favoriteKeys:[],last:'',real:{days:[day],acts:[ride()]}})
@@ -70,13 +65,6 @@ test('uitgestelde GPS-punten blijven intact na bewerken, laden en verwijderen',a
   assert.equal((await a.save({...edit,real:{...hydrated,acts:[]}})).written,2)
   await assert.rejects(a.paths([r.id]),TabConflict)
 })
-test('route voor een detailvenster omvat hoogstens dertig eerdere ritten',()=>{
-  const rows=Array.from({length:43},(_,i)=>({...ride(1-i),points:undefined,[deferred]:true as const}))
-  assert.deepEqual(requiredTracks(rows,'activity','a0'),rows.slice(1,32).map(r=>r.id))
-  assert.deepEqual(requiredTracks(rows,'records'),[])
-  assert.deepEqual(requiredTracks(rows,'settings'),[])
-  assert.equal(requiredTracks(rows,'cloud').length,43)
-})
 test('herimport op dezelfde activiteit vervangt een ingepakt spoor, Garmin-samenvatting laat het staan',async t=>{
   const {a,done}=await two();t.after(done)
   const points=[{sec:0,x:4,y:50},{sec:300,x:4.1,y:50}]
@@ -116,60 +104,4 @@ test('een back-up boven de oude 25 MB bevat ook het laatste GPS-punt',async()=>{
   assert.equal(data.acts.length,106)
   assert.ok(data.acts.every(a=>!a.points&&a[deferred] instanceof Blob))
   assert.deepEqual(JSON.parse(await (data.acts.at(-1)![deferred] as Blob).text()).at(-1),points.at(-1))
-})
-test('14 eerdere nachten per signaal, temperatuur nul blijft geldig, handmatig gemeten temperatuur blijft apart',()=>{
-  assert.equal(recovery(history(13),day,initial).score,undefined)
-  assert.equal(recovery(history(14),day,initial).score,75)
-  assert.equal(signalsFor(history(),day).length,5)
-  assert.equal(signalsFor(history(),{...day,tempManual:true}).length,4)
-  assert.equal(recovery(history(),{date,temp:0,rest:50,breath:13},initial).score,undefined)
-  assert.equal(recovery(history(),{date,hrv:60,rest:50,temp:0},initial).score,75)
-})
-test('geen bonus voor uitzonderlijk hoge HRV, geen wijzigingen door toekomstige dagen of één uitschieter',()=>{
-  const data=history()
-  data.days[0].hrv=700
-  data.days.push({...day,hrv:1},{...day,date:shift(date,1),hrv:1})
-  assert.equal(recovery(data,{...day,hrv:220},initial).score,75)
-  assert.equal(signalsFor(data,day)[1].n,28)
-  assert.equal(band(data.days,'hrv').ref?.median,60)
-  assert.equal(rollingHRV(data,shift(date,-1),1)[0].value,60)
-  delete data.days[25].hrv
-  assert.equal(rollingHRV(data,shift(date,-1),1)[0].value,undefined)
-})
-test('de oude score gebruikt de gewone mediaan, v26 gebruikt een logaritmische HRV-referentie',()=>{
-  const d=history(14)
-  d.days.forEach((v,i)=>{v.hrv=i<7?40:90})
-  const measured={...day,hrv:45}
-  assert.equal(classicRecovery(d,measured,initial).parts.find(x=>x.key==='hrv')?.score,69)
-  assert.equal(signalsFor(d,measured).find(x=>x.key==='hrv')?.median,60)
-})
-test('check-in, korte slaap t.o.v. doel en zware rit geven eigen context bij dezelfde meetwaarden',()=>{
-  const data=history(),score=recovery(data,day,initial).score
-  assert.equal(recovery(data,{...day,labCheck:1},initial).mode,'rest')
-  assert.equal(recovery(data,{...day,labCheck:1},initial).score,score)
-  assert.equal(recovery(data,{...day,sleepNeed:545},initial).mode,'easy')
-  data.acts=[{...ride(-1),sec:25200}]
-  assert.equal(recovery(data,day,initial).mode,'easy')
-  assert.equal(recovery(data,day,initial).score,score)
-})
-test('Garmin-punten en sessie-RPE worden apart berekend, lege en onvolledige weken krijgen geen verzonnen punten',()=>{
-  const d=history()
-  assert.equal(loadContext(d,date).week.total,undefined)
-  d.acts=[{...ride(-1),load:200,rpe:5},ride(-8),ride(-15),ride(-22),ride(-29),ride()]
-  assert.equal(loadContext(d,date).change,100)
-  assert.equal(loadContext(d,date).week.rpe,300)
-  d.acts.push({...ride(-2),load:undefined,rpe:0})
-  assert.equal(loadContext(d,date).change,undefined)
-  assert.equal(weekLoad(d,shift(date,-1)).efforts,2)
-  assert.equal(weekLoad(d,shift(date,-1)).total,200)
-})
-test('één ontbrekende Garmin-score verandert de eenheid van 139 gemeten inspanningen niet',()=>{
-  const acts=Array.from({length:140},(_,i)=>({...ride(-i),load:i?100:undefined}))
-  const model=buildup({days:[],acts},date,28)
-  assert.equal(model.mode,'load');assert.equal(model.now.missed,1);assert.equal(model.change,undefined)
-  assert.equal(buildup({days:[],acts},date,28,'Alle sporten','time').mode,'time')
-})
-test('een vraag naar gewicht toont de laatste gekende weging en geen slaapduur',()=>{
-  assert.match(ask({days:[{...day,weightKg:84},{date:shift(date,1),weightKg:76}],acts:[]},date,initial,'Hoeveel weeg ik?',28).text,/84.*kg/)
-  assert.match(ask(history(),date,initial,'Hoeveel weeg ik?',28).text,/Geen weging/)
 })

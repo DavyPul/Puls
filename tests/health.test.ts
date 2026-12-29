@@ -3,16 +3,18 @@ import assert from 'node:assert/strict'
 import { Encoder } from '@garmin/fitsdk'
 import { parseFile, csvData } from '../app/import'
 import { dayRead, parseGarmin } from '../app/garmin'
-import { asTime, readTime, clockStats, sleepReport, summarize, fitnessReport, exercises, movementWeek, sessionStats } from '../app/health'
-import { combine, range, type Activity, type Data, type Day } from '../app/core'
+import { readTime, sessionStats, strengthSession } from '../app/health'
+import { open } from '../health/book'
+import { activeWeek } from '../health/load'
+import { clock } from '../health/stats'
+import { at } from '../ui/text'
+import { combine, initial, type Activity, type Data } from '../app/core'
 
 const date='2026-12-19'
 test('Midnight, opposite schedules, and local clocks with a DST change',()=>{
-  const times=clockStats([1430,10,0,undefined])
-  assert.equal(asTime(times.center),'00:00')
-  assert.equal(asTime(-60),'23:00')
-  assert.equal(Math.round(times.spread!),7)
-  assert.equal(clockStats([0,720]).center,undefined)
+  assert.equal(at(clock([1430,10,0,undefined])!.center),'0:00')
+  assert.equal(at(-60),'23:00')
+  assert.equal(clock([0,720]),undefined)
   assert.equal(readTime('00:00'),0)
   assert.equal(readTime('24:00'),undefined)
   const night=dayRead({date:'2026-03-29', sleepStartTimestampGMT:'2026-03-28T22:30:00Z',
@@ -30,25 +32,6 @@ test('Keep explicit signed skin deviation, ignore absolute temperatures, estimat
   assert.equal(dayRead({date,avgSkinTempDeviationCelsius:0})?.temp,0)
   const csv=csvData('Datum;Slaapstart;Slaapeinde;Huidtemperatuurafwijking;Intensieve minuten\n2026-12-19;00:00;07:00;-0,3;0')
   assert.deepEqual(csv.days[0],{date,sleepStart:0,sleepEnd:420,temp:-.3,tempManual:false,active:0})
-  const m=summarize([undefined,0,.7,-.1])
-  assert.equal(m.n,3)
-  assert.equal(m.median,0)
-})
-test('Diary cohorts use matched values only and the wake date for the weekend',()=>{
-  const days:Day[]=range('2026-12-20',7).map((date,i)=>({date,sleep:i===0?undefined:i===1?401:420,
-    sleepEnd:i<5?390:435,journal:{rested:i===6?undefined:3,caffeine:i===2?undefined:i%2===0}}))
-  const r=sleepReport(days,7)
-  assert.equal(r.yes.duration.n,2)
-  assert.equal(r.no.duration.n,3)
-  assert.equal(r.yes.rested.n,2)
-  assert.equal(r.reached.rested.n,4)
-  assert.equal(r.shorter.rested.n,1)
-  assert.equal(r.reached.battery.n,0)
-  assert.equal(r.reached.hrv.mean,undefined)
-  assert.equal(r.underSeven,1)
-  assert.equal(r.goalReached,5)
-  assert.equal(Math.round(r.weekendDiff!),45)
-  assert.equal(sleepReport([],8).duration.mean,undefined)
 })
 const activity:Activity={name:'Halters',id:'g4',garminId:'4',date,clock:'10:00',sport:'Kracht',sec:2700,
   fitSets:[{name:'Squat',reps:8,kg:40}],sets:5,reps:32,
@@ -58,11 +41,11 @@ test('Strength days deduplicate, a manual list supersedes FIT totals and cardio 
     {name:'Fitness',id:'c',date,clock:'17:00',sport:'Kracht',discipline:'Fitness',sec:1200},
     {name:'HIIT',id:'d',date:'2026-12-18',clock:'17:00',sport:'Overig',discipline:'HIIT',sec:1200},
     {...activity,date:'2026-12-20',id:'future'}]}
-  const r=fitnessReport(data,date,7)
-  assert.deepEqual([r.sessions.length,r.days,r.strength.length,r.sets,r.reps,r.volume.n,r.volume.kg],[4,1,2,4,26,3,1240])
-  assert.equal(exercises(r.sessions)[0].entries[0].rows.length,2)
-  assert.equal(movementWeek(data,date).minutes,0)
-  assert.equal(movementWeek({days:[],acts:[]},date).minutes,undefined)
+  assert.equal(activeWeek(open(data,initial),date,strengthSession).strength,1)
+  assert.equal(activeWeek(open(data,initial),date,strengthSession).minutes,0)
+  assert.equal(activeWeek(open({days:[],acts:[]},initial),date,strengthSession).minutes,undefined)
+  assert.deepEqual([sessionStats(activity).sets,sessionStats(activity).volume.n,sessionStats(activity).volume.kg],[3,2,920])
+  assert.deepEqual([sessionStats(data.acts[1]).sets,sessionStats(data.acts[1]).volume.kg],[1,320])
   assert.equal(sessionStats({...activity,lifts:[{name:'Bench',kg:40}]}).volume.kg,undefined)
   const garmin=parseGarmin([{activityId:4,activityType:{typeKey:'strength_training'},duration:2700,startTimeLocal:date+' 10:00:00',totalReps:100,totalSets:12}])
   assert.equal(garmin.acts[0].sets,12)
@@ -88,5 +71,5 @@ test('Garmin FIT strength files only count active sets, with real kg and repetit
   send({mesgNum:18,startTime,timestamp:new Date(+startTime+1800000),sport:'training',subSport:'strengthTraining',totalTimerTime:1800})
   const data=await parseFile(new File([enc.close() as BlobPart],'original.fit'))
   assert.deepEqual(data.acts[0].fitSets,[{name:'Squat',reps:8,kg:40.5}])
-  assert.equal(fitnessReport(data,date,7).volume.kg,324)
+  assert.equal(sessionStats(data.acts[0]).volume.kg,324)
 })

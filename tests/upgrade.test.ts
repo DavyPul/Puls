@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import {deferred,initial} from '../app/core'
 import {openRecords,repository,hydrate} from '../app/local-records'
 import type {Saved} from '../app/store'
-import {exportData} from '../app/pages'
+import {exportData} from './support/saved'
 import {parseFile} from '../app/import'
 
 const date='2026-12-28'

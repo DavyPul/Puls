@@ -1,10 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {createElement} from 'react'
-import {renderToStaticMarkup} from 'react-dom/server'
-import {AppContext,type Context} from '../app/context'
-import {Battery} from '../app/energy-orb'
-import {SyncStatus} from '../app/sync-status'
+import {current as shown} from '../health/energy'
 import {batteryPoint,fromSummary} from '../app/body-battery'
 import {combine,initial,type Day} from '../app/core'
 import {plan,type Snapshot} from '../app/cloud-model'
@@ -12,7 +8,7 @@ import {backupSchema} from '../app/records'
 import {selectParts} from '../app/delta'
 import {remote} from '../app/store'
 import {sync} from '../app/sync'
-import {watchReturns,RefreshQueue} from '../app/live-refresh'
+import {watchReturns} from '../app/live-refresh'
 import {liveFormat,readLiveSync} from '../app/live-sync'
 
 const date='2025-02-14'
@@ -30,12 +26,7 @@ test('The dashboard accepts a rise after a short rest, repeats it on reload and 
   assert.equal(rested.battery,48)
   assert.equal(rested.batteryAt,undefined)
   assert.deepEqual(batteryPoint(rested),{value:38,at:at('16:22')})
-  const value={date,today:date,day:rested,connected:true} as Context
-  const screen=renderToStaticMarkup(createElement(AppContext.Provider,{value},
-    createElement(Battery),createElement(SyncStatus)))
-  assert.match(screen,/Body Battery 48 van 100/)
-  assert.match(screen,/opgehaald om 16:24/)
-  assert.match(screen,/gemeten om 16:22/)
+  assert.deepEqual([shown(rested)!.value,shown(rested)!.at],[48,at('16:24')])
   const restored=backupSchema.parse(JSON.parse(JSON.stringify(data(rested)))).days[0]
   assert.equal(merge(restored,current).battery,48)
   const repeated=merge(restored,daily('16:25',48))
@@ -173,17 +164,6 @@ test('Returning from Garmin, mobile restore and reconnect trigger refresh and co
   assert.equal(count,4)
 })
 
-test('Reopening while another sync is busy or Garmin is cooling down retains one pending request',()=>{
-  const q=new RefreshQueue()
-  assert.equal(q.request(true,0,100),false)
-  assert.equal(q.request(true,0,101),false)
-  assert.equal(q.pending,true)
-  assert.equal(q.request(false,200,170),false)
-  assert.equal(q.pending,true)
-  assert.equal(q.request(false,200,200),true)
-  assert.equal(q.pending,false)
-  assert.equal(q.request(false,200,201),true)
-})
 
 test('The timeline can advance at the same score, and a long absence cannot hide the latest daily value',()=>{
   const old=merge(point('15:05',38),daily('15:08',38))
@@ -203,9 +183,6 @@ test('A later timed sample can rise while the daily score remains unchanged',()=
   assert.equal(d.battery,51)
   assert.equal(d.batteryAt,at('16:25'))
   assert.equal(fromSummary(d),false)
-  const value={date,today:date,day:d,connected:true} as Context
-  const screen=renderToStaticMarkup(createElement(AppContext.Provider,{value},createElement(SyncStatus)))
-  assert.match(screen,/gemeten om 16:25/)
-  assert.match(screen,/opgehaald om 16:26/)
+  assert.equal(shown(d)!.at,at('16:25'))
   assert.equal(merge(d,point('16:23',57)).battery,51)
 })

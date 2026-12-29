@@ -2,7 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
 import { readdirSync, readFileSync } from 'node:fs'
-import { freshState, exportBackup } from '../app/store'
+import { freshState } from '../app/store'
+import { exportData } from './support/saved'
 import { demo, type Activity } from '../app/core'
 import { documents } from '../app/cloud-model'
 import { exposed } from '../app/sharing'
@@ -43,7 +44,7 @@ test('First run and reset have independent, empty state even after generating de
 
 test('A portable backup only contains days and activities and reimports without the session', async () => {
   const data = {days:[{date, steps:85}], acts:[], session:'marker', vault:'marker', pref:{name:'marker'}}
-  const json = exportBackup(data)
+  const json = await (await exportData(data)).text()
   assert.doesNotMatch(json,/marker/)
   const restored = await parseFile(new File([json], 'backup.json'))
   assert.deepEqual(restored, {days:data.days, acts:[]})

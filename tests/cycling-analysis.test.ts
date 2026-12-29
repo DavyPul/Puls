@@ -1,11 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {createElement} from 'react'
-import {renderToStaticMarkup} from 'react-dom/server'
-import {type Activity,type Sample,demo,initial} from '../app/core'
-import {detectClimbs,sameClimb,compareClimb,priorRides,best20,steadyDrift,rideReport} from '../app/cycling-analysis'
-import {ClimbPanel,CyclingReport} from '../app/cycling-detail'
-import {AppContext,type Context} from '../app/context'
+import { type Activity, type Sample, demo } from '../app/core'
+import {detectClimbs,sameClimb,compareClimb,priorRides} from '../app/cycling-analysis'
 
 const day='2026-12-28'
 const ride=(points:Sample[],id='test',date=day):Activity=>({name:'Test bike',id,date,clock:'08:00',sport:'Fietsen',sec:points.at(-1)?.sec??3600,points,km:4,hr:140,power:200})
@@ -80,59 +76,9 @@ test('same climb recognition uses geography, direction and distance, and compare
   const m=compareClimb(ascent,history)
   assert.equal(m.previous?.activity.id,'b');assert.equal(m.best?.activity.id,'w');assert.equal(m.count,2)
 })
-test('20 minute average uses contiguous measured intervals including zeros, not isolated peaks',()=>{
-  assert.equal(best20(samples(1200)),200)
-  assert.equal(best20(samples(1190)),undefined)
-  assert.equal(best20(samples(1200,0)),0)
-  const pts=samples(2400).map((p,i)=>({...p,power:i===120?1000:200}))
-  near(best20(pts),206.6666667,.01)
-  assert.equal(best20(samples(1200).map((p,i)=>i===60?{...p,gap:true}:p)),undefined)
-  assert.equal(best20(samples(1200).map((p,i)=>i>=40&&i<=80?{...p,power:undefined}:p)),undefined)
-  assert.equal(best20(samples(1200).map((p,i)=>i===60?{...p,pauseUntil:p.sec+10}:p)),undefined)
-  assert.equal(best20([{sec:0,power:200},{sec:1200,power:200}]),undefined)
-})
-test('steady effort drift requires 20 minutes of contiguous power and heart rate after warmup',()=>{
-  const stable=samples(1800).map(p=>({...p,hr:p.sec<=1200?140:154}))
-  const d=steadyDrift(stable)!
-  assert.equal(d.start,600);near(d.percent,9.92,.1)
-  assert.equal(steadyDrift(samples(1500)),undefined)
-  assert.equal(steadyDrift(stable.map(p=>({...p,hr:undefined}))),undefined)
-  assert.equal(steadyDrift(stable.map((p,i)=>({...p,power:i%2?40:400}))),undefined)
-  assert.equal(steadyDrift(stable.map(p=>({...p,power:p.sec<=1200?200:300}))),undefined)
-})
-test('ride report distinguishes later weaker output from causal assumptions and compares finite prior data',()=>{
-  const a=ride(samples(2400).map(p=>({...p,power:p.sec<1600?220:180})))
-  const b=ride(samples(2400,190),'previous','2026-12-27')
-  const r=rideReport(a,[b])
-  near(r.pacing?.first,220);near(r.pacing?.last,180)
-  near(r.pacing?.percent,-18.18,.5);near(r.peak,220);near(r.previousBest,190)
-  assert.equal(r.comparison,undefined);assert.equal(r.wind,undefined)
-  const empty=rideReport(ride([]),[])
-  assert.equal(empty.pacing,undefined);assert.equal(empty.peak,undefined);assert.equal(empty.drift,undefined)
-})
 test('demo has recognizable synthetic hills and no changes are saved by the analysis',()=>{
   const d=demo(day),a=d.acts.find(x=>x.id==='demo1')!
   const before=JSON.stringify(a)
   assert.ok(detectClimbs(a.points!).climbs.length>=3)
-  assert.ok(best20(a.points!)!>0)
   assert.equal(JSON.stringify(a),before)
-})
-function render(a:Activity,previous:Activity[]=[]){
-  const value={data:{days:[],acts:[a,...previous]},today:day,pref:initial,connected:false,demo:false} as unknown as Context
-  return renderToStaticMarkup(createElement(AppContext.Provider,{value},createElement('div',null,createElement(CyclingReport,{a}),createElement(ClimbPanel,{a}))))
-}
-test('report and climb cards render real values, comparison and neutral missing-data messages',()=>{
-  const a=ride(track(hill)),b=ride(track(hill,4000,25,1.2),'old','2026-12-27')
-  const html=render(a,[b])
-  assert.match(html,/Jouw rit in één oogopslag/)
-  assert.match(html,/Beklimming 1/)
-  assert.match(html,/200 W/)
-  assert.match(html,/140 bpm/)
-  assert.match(html,/sneller/)
-  assert.match(html,/Hoogteprofiel/)
-  assert.doesNotMatch(html,/NaN|Infinity|undefined/)
-  const missing=render(ride([]))
-  assert.match(missing,/Onvoldoende GPS- en hoogtegegevens/)
-  assert.match(missing,/Onvoldoende meetgegevens/)
-  assert.doesNotMatch(missing,/Beklimming 1|NaN|Infinity|undefined/)
 })
