@@ -12,7 +12,8 @@ export type ProblemKind =
   | 'choose'      // Claude has several connectors with this name
   | 'approve'     // the owner has not allowed the call yet
   | 'blocked'     // this view may not use connectors at all
-  | 'asleep'      // the free server is waking up
+  | 'asleep'      // the free server is waking up, Puls keeps trying
+  | 'away'        // it worked before, but Claude cannot reach the server now
   | 'refused'     // Garmin gives this server no access
   | 'pause'       // Garmin asks to wait
   | 'offline'

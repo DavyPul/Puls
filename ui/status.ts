@@ -5,7 +5,7 @@ import { hour, longDate, num, t } from './text'
 // One short line under the date: what is Puls doing, or why does it wait?
 export function problemTitle(p: Problem): string {
   return { connect: t('Garmin is nog niet gekoppeld'), reconnect: t('Koppel Garmin opnieuw'), choose: t('Kies je Puls-connector'), approve: t('Geef Puls toestemming'), blocked: t('Connectors werken hier niet'),
-    asleep: t('De server wordt wakker…'), refused: t('Garmin weigert de server'), pause: t('Garmin vraagt een pauze'), offline: t('Geen internet'), session: t('Meld je opnieuw aan'), server: t('Bijwerken lukte niet') }[p.kind]
+    asleep: t('De server wordt wakker…'), away: t('Je server antwoordt niet'), refused: t('Garmin weigert de server'), pause: t('Garmin vraagt een pauze'), offline: t('Geen internet'), session: t('Meld je opnieuw aan'), server: t('Bijwerken lukte niet') }[p.kind]
 }
 export function useStatus(): { text: string; busy: boolean } {
   const { state, today } = useApp()

@@ -80,6 +80,8 @@ export function App({ puls }: { puls: Puls }) {
   const date = route.date && route.date <= state.today ? route.date : state.today, book = puls.book
   const app = useMemo<Context>(() => ({ puls, state, book, data: puls.data, today: state.today, minutes, route, date, mode, go, back, metric: (key, d) => openMetric({ key, date: d ?? date }), why: explain, input: ask }), [puls, state, book, minutes, route, date, mode, go, back])
   const empty = state.ready && !state.demo && !puls.data.days.length && !puls.data.acts.length, tab: Page = route.page === 'energie' ? 'herstel' : route.page === 'activiteit' ? 'training' : route.page
+  // From the start screen, which can be long, to the top of the app.
+  useEffect(() => { if (!empty) window.scrollTo(0, 0) }, [empty])
   const close = () => ask(undefined)
   return <AppContext.Provider value={app}><div className="puls" data-mode={mode} lang={language}>
     {!state.ready ? <Loading /> : empty && route.page !== 'meer' ? <Start /> : <div className="withnav">
@@ -104,12 +106,13 @@ function Loading() {
 // The first visit: what Puls needs, in the order you do it.
 function Start() {
   const { puls, state, go } = useApp(), claude = puls.host.kind === 'claude', status = useStatus(), kind = state.problem?.kind
-  const waking = kind === 'asleep', working = waking || (!!state.busy && !kind), link = !kind || kind === 'connect' || kind === 'reconnect'
-  return <div className="screen"><div className="top"><h2>Puls</h2></div>
+  const waking = kind === 'asleep', working = waking || (!!state.busy && !kind), link = !kind || kind === 'connect' || (kind === 'reconnect' && !claude)
+  return <div className="screen narrow"><div className="top"><h2>Puls</h2></div>
     <div className="track"><Track><span className="sub row" style={{ maxWidth: 190, gap: 8 }}>{working ? <><RefreshCw size={16} className="spin" />{status.text}</> : t('Hier staat straks je Body Battery')}</span></Track></div>
     <div className="head" style={{ marginTop: 26 }}><h1>{waking ? t('Je server wordt wakker.') : working ? t('Je gegevens komen binnen.') : t('Koppel je Garmin en zie waar je staat.')}</h1><p className="lead">{waking ? t('Een gratis server slaapt als je hem even niet gebruikt. Dit duurt meestal minder dan een minuut.') : working ? t('De eerste keer duurt dat even. Laat deze pagina open.') : t('Dat duurt een paar minuten. Je slaap en je trainingen van het laatste jaar komen mee.')}</p></div>
     {!working && <div className="stack" style={{ marginTop: 26 }}>
       {state.problem && !link && <Card title={problemTitle(state.problem)}><ProblemHelp problem={state.problem} onClose={() => {}} /></Card>}
+      {claude && kind === 'connect' && <p role="alert" className="alert">{t('Claude vindt nog geen connector met de naam Puls. Kijk de stappen nog eens na.')}</p>}
       {link && claude && <ConnectSteps />}
       {link && <button type="button" className="btn main wide" style={{ marginTop: 8 }} onClick={() => (claude ? void puls.refresh('manual') : go('meer', { arg: 'garmin' }))}>{claude ? t('Ik heb verbonden, haal alles op') : t('Garmin koppelen')}</button>}
       <div className="row"><button type="button" className="btn grow" onClick={() => void puls.show(true)}>{t('Toon voorbeeld')}</button><button type="button" className="btn grow" onClick={() => go('meer', { arg: 'gegevens' })}>{t('Back-up inlezen')}</button></div>

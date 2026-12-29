@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { FileText } from 'lucide-react'
 import { dt, monday, shift } from '../app/core'
+import { locale } from '../app/locale'
 import { strengthSession } from '../app/health'
 import { findings, least, progress, type Finding, type Outcome, type Question } from '../health/habits'
 import { condition, dayLoad, weeks } from '../health/load'
@@ -26,7 +27,7 @@ const ticksFor = (dates: string[]) => {
   if (n < 2) return []
   if (n <= 40) return [0, 7, 14, 21].filter(i => i < n - 4).map(i => ({ i, text: shortDate(dates[i]) })).concat({ i: n - 1, text: t('nu') })
   const firsts = dates.flatMap((d, i) => (d.endsWith('-01') ? [i] : [])), every = Math.ceil(firsts.length / 5)
-  return firsts.filter((_, i) => i % every === 0).map(i => ({ i, text: dt(dates[i]).toLocaleDateString(undefined, { month: 'short' }).replace('.', '') }))
+  return firsts.filter((_, i) => i % every === 0).map(i => ({ i, text: dt(dates[i]).toLocaleDateString(locale, { month: 'short' }).replace('.', '') }))
 }
 // Today's steps and minutes are still counting, so their line ends yesterday.
 const counting: Vital[] = ['steps', 'active', 'moderate', 'vigorous', 'cal', 'totalCal', 'floors', 'distanceDay']

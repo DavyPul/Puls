@@ -166,6 +166,7 @@ html,body{margin:0;padding:0;background:#0a111f}
 .puls .switch i::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:transform .15s}
 .puls .switch[aria-checked=true] i{background:var(--energy)}
 .puls .switch[aria-checked=true] i::after{transform:translateX(20px)}
+.puls .alert{background:color-mix(in srgb,var(--bad) 14%,var(--card));border-radius:16px;padding:14px 16px}
 .puls .steps{display:grid;gap:22px;counter-reset:s}
 .puls .steps li{display:grid;grid-template-columns:32px 1fr;gap:14px;counter-increment:s}
 .puls .steps li::before{content:counter(s);width:32px;height:32px;border-radius:50%;background:var(--raised);display:grid;place-items:center;font-weight:600}
@@ -192,6 +193,7 @@ html,body{margin:0;padding:0;background:#0a111f}
 /* larger screens: two columns, navigation on top */
 @media(min-width:900px){
   .puls .screen{max-width:1040px;padding-bottom:60px}
+  .puls .screen.narrow{max-width:560px}
   .puls .cards{columns:2;column-gap:16px;display:block}
   .puls .cards>*{break-inside:avoid;margin-bottom:16px}
   .puls .cards.one{columns:1}

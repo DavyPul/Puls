@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Bike, Dumbbell, Footprints, Plus, Search, Trophy, Waves, Zap } from 'lucide-react'
 import { dt, monday, range, shift, type Activity, type Sport } from '../app/core'
+import { locale } from '../app/locale'
 import { sessionStats, strengthSession } from '../app/health'
 import { balance, condition, dayLoad, intensity, loadOf, weeks, type Suggestion } from '../health/load'
 import { bests, distances, outlook, paces, powers, threshold } from '../health/running'
@@ -106,7 +107,7 @@ function Calendar() {
   const loads = days.map(d => dayLoad(book, d)), top = Math.max(1, ...loads.map(l => l.value)), inside = book.sessions(anchor, last), chosen = picked ? book.on(picked) : []
   return <>
     <div className="row" style={{ justifyContent: 'space-between' }}><button type="button" className="btn" onClick={() => move(shift(anchor, -1).slice(0, 7) + '-01')} aria-label={t('Vorige maand')}>‹</button><b>{month(anchor)}</b><button type="button" className="btn" disabled={last >= today} onClick={() => move(shift(last, 1))} aria-label={t('Volgende maand')}>›</button></div>
-    <div className="days">{range(shift(start, 6), 7).map(d => <span key={d}>{new Date(d + 'T12:00').toLocaleDateString(undefined, { weekday: 'narrow' })}</span>)}
+    <div className="days">{range(shift(start, 6), 7).map(d => <span key={d}>{new Date(d + 'T12:00').toLocaleDateString(locale, { weekday: 'narrow' })}</span>)}
       {days.map((d, i) => d < anchor || d > last ? <i key={d} /> : loads[i].sessions ? <button key={d} type="button" aria-label={dayDate(d) + ', ' + t('belasting {n}', { n: num(loads[i].value) })} aria-pressed={picked === d} onClick={() => { const list = book.on(d); if (list.length === 1) go('activiteit', { arg: list[0].id }); else pick(d) }}
         style={{ ...shade(loads[i].value / top), fontWeight: 600, outline: d === today ? '2px solid var(--text)' : undefined }}>{Number(d.slice(8))}</button> : <i key={d} style={{ outline: d === today ? '2px solid var(--text)' : undefined }}>{Number(d.slice(8))}</i>)}</div>
     {chosen.length > 0 && <div className="list">{chosen.map(a => <ActivityRow key={a.id} activity={a} top={top} />)}</div>}

@@ -83,7 +83,7 @@ test('the panels that open on top are complete', async () => {
       const puls = owner(real)
       const app = { puls, state: puls.state, book: puls.book, data: puls.data, today, minutes: 840, route: { page: 'vandaag' }, date: today, mode: 'dark', go() {}, back() {}, metric() {}, why() {}, input() {} } as Context
       const panel = <P extends object>(part: ComponentType<P>, props: P) => plain(renderToString(h(AppContext.Provider, { value: app, children: h(part, props) as ReactNode })))
-      const kinds: ProblemKind[] = ['connect', 'reconnect', 'choose', 'approve', 'blocked', 'asleep', 'refused', 'pause', 'offline', 'session', 'server']
+      const kinds: ProblemKind[] = ['connect', 'reconnect', 'choose', 'approve', 'blocked', 'asleep', 'away', 'refused', 'pause', 'offline', 'session', 'server']
       for (const text of [panel(WhyVerdict, {}), panel(Sources, {}), panel(ConnectSteps, {}), panel(Habits, { done() {} }), panel(Weight, { done() {} }), panel(Temperature, { done() {} }), panel(NightTimes, { done() {} }), panel(ManualActivity, { done() {} }),
         ...kinds.map(kind => panel(ProblemHelp, { problem: { kind, code: 'X1', until: noon + 6e5 }, onClose() {} })),
         ...vitals.map(metric => panel(MetricSheet, { metric, date: today }))]) {

@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Download, Eye, EyeOff, RefreshCw, Upload } from 'lucide-react'
-import { languages, lang, type Language } from '../app/locale'
+import { languages, lang, locale, type Language } from '../app/locale'
 import { clearTicket } from '../app/store'
 import { shift } from '../app/core'
 import { loadOf } from '../health/load'
@@ -104,7 +104,7 @@ function Records() {
       {o.mode === 'auto' ? <p className="sub">{t('In de privédatabase van deze pagina in Claude en in deze browser. Niemand anders kan ze lezen, ook niet als je de pagina deelt. Je andere toestellen zien hetzelfde.')}</p>
         : o.mode === 'on' ? <p className="sub">{t('In deze browser en in de database van je eigen site.')}</p> : <p className="sub">{t('Alleen in deze browser. Maak af en toe een back-up.')}</p>}
       {state.storage !== 'ok' && <p className="bad">{state.storage === 'full' ? t('De opslag van deze browser is vol. Maak een back-up.') : t('Deze browser bewaart niets blijvend.')}</p>}
-      <Facts rows={[(o.mode === 'auto' || o.mode === 'on') && [t('Laatst bewaard'), o.at ? new Date(o.at).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '–'], o.error && [t('Melding'), o.error === 'busy' ? t('een ander toestel bewaart nu') : o.error === 'quota_exceeded' ? t('de database is vol') : t('niet bereikbaar, Puls probeert opnieuw')]].map(r => r || false) as Parameters<typeof Facts>[0]['rows']} />
+      <Facts rows={[(o.mode === 'auto' || o.mode === 'on') && [t('Laatst bewaard'), o.at ? new Date(o.at).toLocaleString(locale, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '–'], o.error && [t('Melding'), o.error === 'busy' ? t('een ander toestel bewaart nu') : o.error === 'quota_exceeded' ? t('de database is vol') : t('niet bereikbaar, Puls probeert opnieuw')]].map(r => r || false) as Parameters<typeof Facts>[0]['rows']} />
       {o.mode === 'off' && <><p className="small">{t('Zet je gegevens ook in de database van je site, dan zie je ze op elk toestel waar je aangemeld bent.')}</p><button type="button" className="btn" disabled={o.active} onClick={() => void puls.turnOn()}>{o.active ? t('Bewaren…') : t('Ook online bewaren')}</button></>}
       {o.clash && <><p>{t('Dezelfde gegevens zijn op twee toestellen gewijzigd. Welke wil je houden?')}</p><div className="row"><button type="button" className="btn" onClick={() => void puls.syncOnline('device')}>{t('Van dit toestel')}</button><button type="button" className="btn" onClick={() => void puls.syncOnline('online')}>{t('Van online')}</button></div></>}
       {o.mode === 'on' && <div className="row wrap"><button type="button" className="btn" disabled={o.active} onClick={() => void puls.syncOnline()}>{t('Nu bewaren')}</button><button type="button" className="btn" onClick={() => void puls.turnOff()}>{t('Stop op dit toestel')}</button></div>}

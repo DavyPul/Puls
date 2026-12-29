@@ -58,7 +58,7 @@ You need a Claude account, a Garmin account that can create a [personal API key]
 1. In Render choose **New → Blueprint** and select this repository. [`render.yaml`](render.yaml) describes the rest: one free web service in Virginia. Render makes the secret `PULS_SEAL` itself, so nobody sees it.
 2. Open the address of the service. The page says that the server is awake, whether Garmin talks to it, and shows the address that ends in `/mcp`. You need that one twice below.
 
-`render.yaml` names the branch to follow. Change `branch` when you use another one. The region matters, see [When Garmin refuses the server](#when-garmin-refuses-the-server).
+`render.yaml` names the branch to follow. Change `branch` when you use another one. The region matters, see [When Garmin refuses the server](#when-garmin-refuses-the-server). Render only follows new commits by itself when your GitHub account is connected there. Otherwise choose **Manual Deploy** after an update.
 
 Another machine with Node 22 or newer works as well: `npm run build:server`, then `npm run start:server` with `PULS_SEAL` (at least 32 random characters) and `PUBLIC_URL` set. [`connector/worker.ts`](connector/worker.ts) is the same server for Cloudflare Workers.
 
@@ -325,6 +325,7 @@ A Site needs three settings that must survive every update: the `DB` binding, `P
 | What you see | What to do |
 | --- | --- |
 | **The server is waking up** | A free server sleeps after a quarter of an hour. Wait up to a minute. |
+| **Your server does not answer** | Claude could not wake it. Open it once with the button in Puls and try again. |
 | **Garmin is not connected yet**, although you added the connector | The name must be exactly **Puls**. Check it under your connectors in Claude. |
 | **Connectors do not work here** | Open the page as its owner in the Claude app or on claude.ai. A shared copy or a preview cannot use them. |
 | **Connect Garmin again** | The key has expired or was deleted. Make a new one and connect once more. |

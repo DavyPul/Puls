@@ -25,7 +25,7 @@ export function Coach() {
     warn('')
     type('')
     try {
-      const a = await ask(prompt(book, date, { today, minutes }, question.trim(), languages[lang], talk), { signal: job.signal, onText: stream })
+      const a = await ask(prompt(book, date, { today, minutes }, question.trim(), languages[lang], talk), { signal: job.signal, onText: s => stream(/^thinking\W*$/i.test(s) ? '' : s) })
       set(old => [...old, { q: question.trim(), a: a.trim() }].slice(-6))
     } catch (e) {
       const code = (e as { code?: string }).code

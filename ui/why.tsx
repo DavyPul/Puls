@@ -55,14 +55,16 @@ export function ProblemHelp({ problem: p, onClose }: { problem: Problem; onClose
   const text: Record<Problem['kind'], string> = {
     connect: claude ? t('Voeg de Puls-connector toe in Claude. Dat doe je één keer.') : t('Vul je persoonlijke Garmin-sleutel in bij de instellingen.'),
     reconnect: claude ? t('De koppeling is verlopen of je Garmin-sleutel werkt niet meer. Open in Claude je connectors, kies Puls en verbind opnieuw met een geldige sleutel.') : t('Garmin aanvaardt je sleutel niet meer. Maak een nieuwe sleutel en vul hem in bij de instellingen.'),
-    choose: t('Je hebt meer dan één connector met de naam Puls. Kies in Claude welke deze pagina mag gebruiken, of verwijder de oude.'), approve: t('Deze pagina mag je Puls-connector nog niet gebruiken. Druk op opnieuw en geef in Claude toestemming.'),
+    choose: t('Je hebt meer dan één connector met de naam Puls. Kies in Claude welke deze pagina mag gebruiken, of verwijder de oude.'), approve: t('Deze pagina mag je Puls-connector nog niet gebruiken. Druk op opnieuw en geef in Claude toestemming. Vraagt Claude niets, herlaad dan de pagina.'),
     blocked: t('In deze weergave kunnen pagina’s geen connectors gebruiken. Open Puls in de Claude-app of op claude.ai, als eigenaar van de pagina.'), asleep: t('De gratis server valt in slaap als je hem even niet gebruikt. Wakker worden duurt meestal minder dan een minuut.'),
+    away: t('Een gratis server slaapt als je hem even niet gebruikt. Open hem één keer om hem te wekken en probeer het dan opnieuw.'),
     refused: t('Garmin geeft deze server geen toegang. Dat gebeurt sinds december 2026 bij veel datacenters en ligt niet aan je sleutel. Je gegevens blijven staan. Blijft dit duren, dan helpt het omwegscript uit de handleiding.') + ' ' + wait,
     pause: t('Garmin krijgt te veel vragen en vraagt even te wachten.') + ' ' + wait, offline: t('Je toestel heeft geen verbinding. Je bewaarde gegevens blijven zichtbaar.'), session: t('Je aanmelding bij deze site is verlopen. Herlaad de pagina en meld je opnieuw aan.'), server: t('Er ging iets mis aan de andere kant. Je gegevens zijn veilig. Probeer het straks opnieuw.'),
   }
   return <div className="stack">
     <p>{text[p.kind]}</p>
     {(p.kind === 'connect' && claude) && <ConnectSteps />}
+    {p.kind === 'away' && puls.host.connector && <a className="btn wide" href={puls.host.connector.replace(/\/mcp$/, '/')} target="_blank" rel="noopener noreferrer"><ExternalLink size={18} />{t('Open je server')}</a>}
     {p.code && <small>{t('Code')}: {p.code}</small>}
     <button type="button" className="btn main wide" onClick={() => { onClose(); if (!claude && (p.kind === 'connect' || p.kind === 'reconnect')) go('meer', { arg: 'garmin' }); else if (p.kind === 'session') location.reload(); else void puls.refresh('manual') }}>{!claude && (p.kind === 'connect' || p.kind === 'reconnect') ? t('Naar de instellingen') : p.kind === 'session' ? t('Herladen') : t('Probeer opnieuw')}</button>
   </div>

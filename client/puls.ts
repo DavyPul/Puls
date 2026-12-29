@@ -121,7 +121,10 @@ export class Puls {
   subscribe = (fn: () => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn) } }
   snapshot = () => this.state
   private set(patch: Partial<State>) {
-    this.state = { ...this.state, ...patch }
+    const next = { ...this.state, ...patch }
+    // Another device that already fetched from Garmin proves the connection.
+    if (!this.host.keys && next.saved.pref.history) next.connected = true
+    this.state = next
     for (const fn of this.listeners) fn()
   }
   get data() { return this.state.demo ?? this.state.saved.real }
@@ -311,6 +314,9 @@ export class Puls {
   private fail(e: unknown) {
     const problem: Problem = e instanceof LinkError ? e.problem : { kind: typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'server' }
     if (problem.kind === 'pause' && !problem.until) problem.until = noteLimit()
+    // Claude also says "not connected" when the server slept while it looked.
+    // After an earlier success that is far more likely than a removed connector.
+    if (!this.host.keys && (problem.kind === 'connect' ? this.state.connected : problem.code === 'server_unavailable' || problem.code === 'upstream_error')) problem.kind = 'away'
     this.set({ problem })
   }
   // Garmin can answer partly and ask to wait. What arrived is kept.
@@ -328,7 +334,9 @@ export class Puls {
     const until = garminUntil()
     if (until > this.now()) { this.set({ problem: { kind: 'pause', until } }); return Promise.resolve() }
     if (reason !== 'manual' && this.now() - this.lastRun < 60000) return Promise.resolve()
-    if (reason !== 'manual' && !this.state.connected && this.host.keys) return Promise.resolve()
+    // The first call makes Claude ask for permission. That question belongs to
+    // the moment you press the button, not to the first look at the page.
+    if (reason !== 'manual' && !this.state.connected) return Promise.resolve()
     this.lastRun = this.now()
     this.running = this.update(today).finally(() => { this.running = undefined })
     return this.running

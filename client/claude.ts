@@ -32,8 +32,9 @@ export function gateway(mcp: Mcp | undefined, delays = [3000, 4000, 5000, 6000, 
       case 'needs_reauth': return new LinkError({ kind: 'reconnect' })
       case 'server_not_connected': case 'server_not_found': return new LinkError({ kind: 'connect' })
       case 'selection_required': return new LinkError({ kind: 'choose' })
-      case 'approval_required': case 'consent_required': return new LinkError({ kind: 'approve' })
-      case 'not_granted': case 'capability_disabled': case 'capability_removed': case 'blocked_by_policy': case 'held_export': case 'not_in_manifest': case 'self_only':
+      // Declined at the first question, or not answered.
+      case 'approval_required': case 'consent_required': case 'not_in_manifest': return new LinkError({ kind: 'approve' })
+      case 'not_granted': case 'capability_disabled': case 'capability_removed': case 'blocked_by_policy': case 'held_export': case 'self_only':
         return new LinkError({ kind: 'blocked', code: e.code })
       case 'tool_error': {
         let info: { code?: string; retryInSeconds?: number } = {}

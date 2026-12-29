@@ -67,9 +67,18 @@ async function until(check: () => boolean, what: string, ms = 60000) {
 }
 const quiet = (p: Puls) => until(() => !p.state.busy && !p.state.behind && !!p.state.saved.pref.history?.done && !p.state.saved.real.acts.some(a => a.date > shift(today, -61) && !a.detailState), 'the background work')
 
+// Opening the page and pressing "I am connected".
+const connect = async (p: Puls) => { await p.start(); await p.refresh('manual') }
+
 test('first visit: today at once, then a year of history and the recent recordings', async t => {
   const w = world(t), { repo } = await disk(), puls = w.open(repo)
   await puls.start()
+  // Claude asks for permission at the first call, so nothing is asked unasked.
+  await puls.refresh('timer')
+  await puls.returned()
+  assert.equal(w.garmin.calls.length, 0)
+  assert.equal(puls.state.connected, false)
+  void puls.refresh('manual')
   await until(() => !!puls.state.saved.last, 'today')
   const day = puls.book.day(today)
   assert.ok(day.steps! > 4000 && day.battery! > 20 && day.sleep! > 380 && day.hrv! > 50 && day.rest! > 40, JSON.stringify(day))
@@ -96,7 +105,7 @@ test('first visit: today at once, then a year of history and the recent recordin
 })
 test('the next visit starts from this device and asks only for what is new', async t => {
   const w = world(t), { repo } = await disk(), first = w.open(repo)
-  await first.start()
+  await connect(first)
   await quiet(first)
   await first.syncOnline()
   first.stop()
@@ -111,7 +120,7 @@ test('the next visit starts from this device and asks only for what is new', asy
 })
 test('a second device gets everything from the private copy, recordings included', async t => {
   const w = world(t), one = w.open((await disk()).repo)
-  await one.start()
+  await connect(one)
   await quiet(one)
   await one.editDay(today, d => ({ ...d, labCheck: 4 }))
   await one.syncOnline()
@@ -122,6 +131,8 @@ test('a second device gets everything from the private copy, recordings included
   assert.equal(two.state.saved.real.days.length, one.state.saved.real.days.length)
   assert.equal(two.book.day(today).labCheck, 4)
   assert.equal(two.state.saved.pref.history!.done, true)
+  // What the first device fetched proves the connection: no button here.
+  assert.equal(two.state.connected, true)
   await until(() => !two.state.busy && !two.state.behind, 'the second device')
   const run = two.state.saved.real.acts.find((a: Activity) => a.sport === 'Hardlopen')!
   const points = await two.track(run.id)
@@ -135,7 +146,7 @@ test('a second device gets everything from the private copy, recordings included
 })
 test('without lasting storage the private copy is enough', async t => {
   const w = world(t), one = w.open((await disk()).repo)
-  await one.start()
+  await connect(one)
   await quiet(one)
   await one.syncOnline()
   const guest = w.open(memory(), { storage: 'memory' })
@@ -148,13 +159,13 @@ test('a sleeping server is given time, a missing connector is explained', async 
   const w = world(t), puls = w.open((await disk()).repo), seen: string[] = []
   puls.subscribe(() => { const k = puls.state.problem?.kind; if (k && seen.at(-1) !== k) seen.push(k) })
   w.state.asleep = 2
-  await puls.start()
+  await connect(puls)
   await until(() => !!puls.state.saved.last, 'the server to wake')
   assert.deepEqual(seen, ['asleep'])
   await until(() => !puls.state.busy, 'the first update')
   assert.equal(puls.state.problem, undefined)
   puls.stop()
-  for (const [code, kind] of [['server_not_connected', 'connect'], ['needs_reauth', 'reconnect'], ['selection_required', 'choose'], ['approval_required', 'approve'], ['held_export', 'blocked']] as const) {
+  for (const [code, kind] of [['server_not_connected', 'connect'], ['needs_reauth', 'reconnect'], ['selection_required', 'choose'], ['approval_required', 'approve'], ['not_in_manifest', 'approve'], ['held_export', 'blocked']] as const) {
     const other = w.open((await disk()).repo, { mirror: false })
     w.state.down = code
     await other.start()
@@ -164,6 +175,14 @@ test('a sleeping server is given time, a missing connector is explained', async 
     w.state.down = ''
     await other.refresh('manual')
     assert.equal(other.state.problem, undefined)
+    // Once it has worked, "not connected" means that the server cannot be reached.
+    if (kind === 'connect') {
+      w.state.down = code
+      w.later(6e5 + 1)
+      await other.refresh('manual')
+      assert.equal(other.snapshot().problem?.kind, 'away')
+      w.state.down = ''
+    }
     other.stop()
   }
 })
@@ -187,7 +206,7 @@ test('when Garmin refuses the server the reason and the pause are shown, data st
 })
 test('days you were away are filled in, and late activities are found', async t => {
   const w = world(t), { repo } = await disk(), puls = w.open(repo)
-  await puls.start()
+  await connect(puls)
   await quiet(puls)
   // Pretend the last visit was 12 days ago.
   const cut = shift(today, -12)
@@ -201,7 +220,7 @@ test('days you were away are filled in, and late activities are found', async t 
 })
 test('your own edits survive every later sync', async t => {
   const w = world(t), puls = w.open((await disk()).repo)
-  await puls.start()
+  await connect(puls)
   await quiet(puls)
   const a = puls.state.saved.real.acts[0]
   await puls.editActivity(a.id, x => ({ ...x, name: 'Mijn naam', rpe: 7, note: 'zwaar' }))
@@ -216,7 +235,7 @@ test('your own edits survive every later sync', async t => {
 })
 test('two windows of the same browser never undo each other', async t => {
   const w = world(t), one = w.open((await disk('shared-window')).repo, { mirror: false }), two = w.open((await disk('shared-window')).repo, { mirror: false })
-  await one.start()
+  await connect(one)
   await quiet(one)
   await two.start()
   await until(() => !two.state.busy && !two.state.behind, 'the second window')
@@ -232,7 +251,7 @@ test('the example never mixes with your own data and a backup comes back whole',
   const w = world(t), puls = w.open((await disk()).repo)
   let file: Blob | undefined
   puls.host.save = async (_, b) => { file = b }
-  await puls.start()
+  await connect(puls)
   await quiet(puls)
   await puls.show(true)
   assert.ok(puls.data.acts.some(a => a.id.startsWith('demo')))
