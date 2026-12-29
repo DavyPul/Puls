@@ -56,7 +56,7 @@ You need a Claude account, a Garmin account that can create a [personal API key]
 ### 1. Start your server
 
 1. In Render choose **New → Blueprint** and select this repository. [`render.yaml`](render.yaml) describes the rest: one free web service in Virginia. Render makes the secret `PULS_SEAL` itself, so nobody sees it.
-2. Open the address of the service. The page says that the server is awake and shows the address that ends in `/mcp`. You need that one twice below.
+2. Open the address of the service. The page says that the server is awake, whether Garmin talks to it, and shows the address that ends in `/mcp`. You need that one twice below.
 
 `render.yaml` names the branch to follow. Change `branch` when you use another one. The region matters, see [When Garmin refuses the server](#when-garmin-refuses-the-server).
 

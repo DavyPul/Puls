@@ -1,5 +1,5 @@
 import { digest, sealer } from './seal'
-import { garminAccess, Refused, type Relay } from './access'
+import { garminAccess, Refused, type Reach, type Relay } from './access'
 import { form, front, language, stale, type Notice } from './pages'
 import { tools } from './tools'
 
@@ -50,6 +50,11 @@ function published(id: string | null): Client | undefined {
     return u.protocol === 'https:' && ['claude.ai', 'claude.com'].includes(u.host) && u.pathname.length > 1 && !u.search && !u.hash && !u.username ? { redirects: homes } : undefined
   } catch { return undefined }
 }
+
+const within = <T,>(job: Promise<T>, ms: number) => new Promise<T | undefined>(ok => {
+  const timer = setTimeout(() => ok(undefined), ms), end = (v?: T) => { clearTimeout(timer); ok(v) }
+  job.then(end, () => end())
+})
 
 export function connector(env: Env) {
   const ready = (env.PULS_SEAL?.length ?? 0) >= 32
@@ -205,8 +210,11 @@ export function connector(env: Env) {
 
   return async (request: Request): Promise<Response> => {
     const url = new URL(request.url), here = origin(request), method = request.method
-    if (url.pathname === '/healthz') return reply({ ok: true, ready, relay: !!relay })
-    if (url.pathname === '/' && (method === 'GET' || method === 'HEAD')) return html(front(language(request.headers.get('accept-language')), here + '/mcp', ready), ready ? 200 : 503)
+    if (url.pathname === '/healthz') return reply({ ok: true, ready, relay: !!relay, ...(url.searchParams.has('garmin') ? await access.reach() : {}) })
+    if (url.pathname === '/' && (method === 'GET' || method === 'HEAD')) {
+      const reach: Reach | undefined = ready && method === 'GET' ? await within(access.reach(), 6000) : undefined
+      return html(front(language(request.headers.get('accept-language')), here + '/mcp', ready, reach?.garmin), ready ? 200 : 503)
+    }
     if (!ready) return reply({ error: 'setup', error_description: 'Set PULS_SEAL to a random value of at least 32 characters.' }, 503)
     switch (url.pathname) {
       case '/.well-known/oauth-protected-resource':

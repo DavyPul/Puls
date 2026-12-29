@@ -6,6 +6,7 @@ export class Refused extends Error {
 }
 type Held = { token?: string; until: number; retryAt: number; failures: number; error?: Refused }
 export type Relay = { url: string; secret?: string }
+export type Reach = { garmin: 'open' | 'refused' | 'busy'; code?: string }
 
 // A Garmin token lasts 24 hours and may be requested only a limited number of
 // times. It lives in memory here and, sealed, in the page that asked for it,
@@ -13,6 +14,7 @@ export type Relay = { url: string; secret?: string }
 export function garminAccess(box: Sealer, relay?: Relay) {
   const held = new Map<string, Held>()
   const busy = new Map<string, Promise<Held>>()
+  let probe: { until: number; result: Promise<Reach> } | undefined
   async function exchange(key: string, h: Held) {
     const result = await exchangeKey(key, relay)
     if (!(result instanceof Response)) {
@@ -50,6 +52,17 @@ export function garminAccess(box: Sealer, relay?: Relay) {
     },
     async ticket(key: string, token: string, until: number) {
       return box.seal('ticket', { t: token, k: await digest(key), u: until }, Math.max(1, Math.floor((until - Date.now()) / 1000)))
+    },
+    // Does Garmin talk to this server at all? Asked with a key that cannot
+    // exist: "unknown key" means yes. Garmin turns many data centres away with
+    // an empty error, whatever the key. Asked once an hour at most.
+    reach() {
+      if (!probe || probe.until < Date.now()) probe = { until: Date.now() + 36e5, result: exchangeKey('puls-reach-test', relay).then(async (r): Promise<Reach> => {
+        if (!(r instanceof Response)) return { garmin: 'open' }
+        const code = (await r.json() as { code?: string }).code ?? ''
+        return { garmin: /-40[013]$/.test(code) ? 'open' : /-429$/.test(code) ? 'busy' : 'refused', code }
+      }) }
+      return probe.result
     },
     // Garmin rejected a token before its time: forget it, so the next call asks anew.
     async drop(key: string) { held.delete(await digest(key)) },

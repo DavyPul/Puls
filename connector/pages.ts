@@ -3,6 +3,7 @@
 type Lang = 'nl' | 'en' | 'de' | 'fr'
 const words = {
   nl: {
+    reach: { open: 'Garmin antwoordt deze server.', refused: 'Garmin weigert deze server nu, wat je sleutel ook is. Je kan al koppelen, maar je gegevens komen pas als Garmin hem weer toelaat. Blijft dit zo, gebruik dan het omwegscript connector/relay/Code.gs uit de code van Puls.', busy: 'Garmin vraagt deze server om even te wachten.' },
     awake: 'De Puls-server is wakker.', stores: 'Hij bewaart niets. Je sleutel zit versleuteld in de koppeling met Claude, nooit op deze server.',
     how: 'Koppelen in Claude', steps: ['Open <a>je connectors in Claude</a>, kies <b>Add</b> en dan <b>Add custom connector</b>.', 'Geef de naam <b>Puls</b> en plak dit adres:', 'Meld je aan als Claude dat vraagt. Er opent een pagina van deze server waar je je Garmin-sleutel plakt.'],
     title: 'Koppel je Garmin', intro: 'Plak je persoonlijke Garmin-sleutel. Deze server test hem meteen bij Garmin en geeft hem daarna versleuteld aan Claude. Niemand kan hem daar lezen, ook Claude niet.',
@@ -14,6 +15,7 @@ const words = {
     revoke: 'Stoppen kan altijd: trek de sleutel in bij Garmin Connect of verwijder de connector in Claude.',
   },
   en: {
+    reach: { open: 'Garmin answers this server.', refused: 'Garmin refuses this server right now, whatever your key. You can connect already, but your data only arrive when Garmin lets it in again. If this lasts, use the relay script connector/relay/Code.gs from the Puls code.', busy: 'Garmin asks this server to wait a while.' },
     awake: 'The Puls server is awake.', stores: 'It stores nothing. Your key is sealed inside the connection with Claude, never on this server.',
     how: 'Connect in Claude', steps: ['Open <a>your connectors in Claude</a>, choose <b>Add</b> and then <b>Add custom connector</b>.', 'Name it <b>Puls</b> and paste this address:', 'Sign in when Claude asks. A page of this server opens where you paste your Garmin key.'],
     title: 'Connect your Garmin', intro: 'Paste your personal Garmin key. This server tests it with Garmin right away and then hands it to Claude sealed. Nobody can read it there, not even Claude.',
@@ -25,6 +27,7 @@ const words = {
     revoke: 'You can stop at any time: revoke the key in Garmin Connect or remove the connector in Claude.',
   },
   de: {
+    reach: { open: 'Garmin antwortet diesem Server.', refused: 'Garmin lehnt diesen Server gerade ab, egal mit welchem Schlüssel. Du kannst schon verbinden, aber deine Daten kommen erst, wenn Garmin ihn wieder zulässt. Bleibt das so, nutze das Umwegskript connector/relay/Code.gs aus dem Code von Puls.', busy: 'Garmin bittet diesen Server, etwas zu warten.' },
     awake: 'Der Puls-Server ist wach.', stores: 'Er speichert nichts. Dein Schlüssel steckt verschlüsselt in der Verbindung mit Claude, nie auf diesem Server.',
     how: 'In Claude verbinden', steps: ['Öffne <a>deine Konnektoren in Claude</a>, wähle <b>Add</b> und dann <b>Add custom connector</b>.', 'Nenne ihn <b>Puls</b> und füge diese Adresse ein:', 'Melde dich an, wenn Claude danach fragt. Es öffnet sich eine Seite dieses Servers, auf der du deinen Garmin-Schlüssel einfügst.'],
     title: 'Verbinde dein Garmin', intro: 'Füge deinen persönlichen Garmin-Schlüssel ein. Dieser Server prüft ihn sofort bei Garmin und übergibt ihn dann verschlüsselt an Claude. Dort kann ihn niemand lesen, auch Claude nicht.',
@@ -36,6 +39,7 @@ const words = {
     revoke: 'Du kannst jederzeit aufhören: Widerrufe den Schlüssel in Garmin Connect oder entferne den Konnektor in Claude.',
   },
   fr: {
+    reach: { open: 'Garmin répond à ce serveur.', refused: 'Garmin refuse ce serveur pour le moment, quelle que soit votre clé. Vous pouvez déjà connecter, mais vos données n’arriveront que lorsque Garmin l’acceptera à nouveau. Si cela dure, utilisez le script relais connector/relay/Code.gs du code de Puls.', busy: 'Garmin demande à ce serveur de patienter.' },
     awake: 'Le serveur Puls est réveillé.', stores: 'Il ne conserve rien. Votre clé est scellée dans la connexion avec Claude, jamais sur ce serveur.',
     how: 'Connecter dans Claude', steps: ['Ouvrez <a>vos connecteurs dans Claude</a>, choisissez <b>Add</b> puis <b>Add custom connector</b>.', 'Nommez-le <b>Puls</b> et collez cette adresse :', 'Connectez-vous quand Claude le demande. Une page de ce serveur s’ouvre, où vous collez votre clé Garmin.'],
     title: 'Connectez votre Garmin', intro: 'Collez votre clé Garmin personnelle. Ce serveur la teste aussitôt chez Garmin, puis la remet scellée à Claude. Personne ne peut la lire là-bas, pas même Claude.',
@@ -62,15 +66,15 @@ form,.card{background:#131d30;border-radius:22px;padding:20px;margin-top:20px}la
 input{width:100%;font:inherit;padding:14px;border-radius:12px;border:1px solid #48546a;background:#0a111f;color:#f2f6fd}
 button{width:100%;font:600 17px system-ui,sans-serif;padding:15px;border:0;border-radius:14px;margin-top:14px;background:#5fe3c8;color:#06241d;cursor:pointer}
 button.second{background:#1e2a42;color:#f2f6fd}a{color:#5fe3c8}code{display:block;overflow-wrap:anywhere;background:#0a111f;border-radius:10px;padding:12px;color:#f2f6fd}
-.note{background:#3a2328;color:#ffd9d6;border-radius:14px;padding:14px;margin:16px 0 0}small{color:#97a6c0}:focus-visible{outline:3px solid #5fe3c8;outline-offset:2px}
-@media(prefers-color-scheme:light){:root{color-scheme:light}body{background:#f1f5fa;color:#0d1b2e}p,li{color:#42526b}form,.card{background:#fff}input,code{background:#f1f5fa;color:#0d1b2e}button{background:#087a66;color:#fff}button.second{background:#dfe7f1;color:#0d1b2e}a{color:#0a6f5e}.note{background:#fbe3e1;color:#6b1a1f}small{color:#5a6a82}}`
+.note{background:#3a2328;color:#ffd9d6;border-radius:14px;padding:14px;margin:16px 0 0}.fine{color:#5fe3c8;font-weight:600}small{color:#97a6c0}:focus-visible{outline:3px solid #5fe3c8;outline-offset:2px}
+@media(prefers-color-scheme:light){:root{color-scheme:light}body{background:#f1f5fa;color:#0d1b2e}p,li{color:#42526b}form,.card{background:#fff}input,code{background:#f1f5fa;color:#0d1b2e}button{background:#087a66;color:#fff}button.second{background:#dfe7f1;color:#0d1b2e}a,.fine{color:#0a6f5e}.note{background:#fbe3e1;color:#6b1a1f}small{color:#5a6a82}}`
 const page = (lang: Lang, title: string, body: string) =>
   `<!DOCTYPE html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${title}</title><style>${style}</style></head><body><main>${body}</main></body></html>`
 
-export function front(lang: Lang, address: string, ready: boolean) {
+export function front(lang: Lang, address: string, ready: boolean, reach?: 'open' | 'refused' | 'busy') {
   const w = words[lang]
   return page(lang, 'Puls', ready
-    ? `<h1>${w.awake}</h1><p>${w.stores}</p><div class="card"><h2 style="margin-top:0">${w.how}</h2><ol><li>${w.steps[0].replace('<a>', '<a href="https://claude.ai/customize/connectors" target="_blank" rel="noopener noreferrer">')}</li><li>${w.steps[1]}<code>${escape(address)}</code></li><li>${w.steps[2]}</li></ol></div><p><small>${w.revoke}</small></p>`
+    ? `<h1>${w.awake}</h1>${reach ? `<p class="${reach === 'open' ? 'fine' : 'note'}">${w.reach[reach]}</p>` : ''}<p>${w.stores}</p><div class="card"><h2 style="margin-top:0">${w.how}</h2><ol><li>${w.steps[0].replace('<a>', '<a href="https://claude.ai/customize/connectors" target="_blank" rel="noopener noreferrer">')}</li><li>${w.steps[1]}<code>${escape(address)}</code></li><li>${w.steps[2]}</li></ol></div><p><small>${w.revoke}</small></p>`
     : `<h1>Puls</h1><p class="note">${w.setup}</p>`)
 }
 export function form(lang: Lang, request: string, notice?: Notice) {

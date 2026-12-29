@@ -55,9 +55,21 @@ test('discovery tells Claude where to sign in, and an unknown visitor learns not
   assert.deepEqual(server.code_challenge_methods_supported, ['S256'])
   for (const k of ['authorization_endpoint', 'token_endpoint', 'registration_endpoint']) assert.match(String(server[k]), /^https:\/\/puls\.example\.test\//)
   assert.equal((await app(new Request(here + '/unknown'))).status, 404)
-  const home = await app(new Request(here + '/', { headers: { 'accept-language': 'nl' } }))
-  assert.equal(home.status, 200)
-  assert.match(await home.text(), /De Puls-server is wakker[\s\S]*https:\/\/puls\.example\.test\/mcp/)
+})
+test('the front page says how to connect and whether Garmin talks to this server', async t => {
+  for (const [status, garmin, text] of [[401, 'open', /Garmin antwoordt deze server/], [500, 'refused', /Garmin weigert deze server/], [429, 'busy', /even te wachten/]] as const) {
+    let calls = 0
+    t.mock.method(globalThis, 'fetch', async (_: string, init: RequestInit) => { calls++; assert.match(new Headers(init.headers).get('authorization')!, /^ApiKey puls-reach-test$/); return new Response(null, { status }) })
+    const app = connector(env), home = await app(new Request(here + '/', { headers: { 'accept-language': 'nl' } })), page = await home.text()
+    assert.equal(home.status, 200)
+    assert.match(page, /De Puls-server is wakker[\s\S]*https:\/\/puls\.example\.test\/mcp/)
+    assert.match(page, text)
+    const health = await (await app(new Request(here + '/healthz?garmin'))).json() as { garmin: string; code: string }
+    assert.deepEqual([health.garmin, health.code], [garmin, 'GC-AUTH-' + status])
+    // The answer is kept for an hour, so visitors cannot make Garmin angry.
+    assert.equal(calls, 1)
+    assert.equal((await app(new Request(here + '/', { method: 'HEAD' }))).status, 200)
+  }
 })
 test('without its own secret the server refuses to do anything', async () => {
   const app = connector({ PULS_SEAL: seal.slice(0, 5) })
