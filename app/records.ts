@@ -1,4 +1,5 @@
 import {z} from 'zod'
+import { maxBatteryReadings } from './body-battery'
 import { maxIntervals, validInterval } from './steps'
 import {keys, sports, sites, habitKeys} from './core'
 import {validDate} from './garmin'
@@ -44,6 +45,9 @@ export const backupSchema = z.object({
       batterySummary:z.object({value:batteryValue,receivedAt:instant,preferThrough:instant.optional()}).strict()
         .refine(s=>s.preferThrough==null || s.preferThrough<s.receivedAt).optional(),
       batterySample:z.object({value:batteryValue,at:instant}).strict().optional(),
+      batteryReadings:z.array(z.object({value:batteryValue,at:instant}).strict())
+        .min(1).max(maxBatteryReadings)
+        .refine(rows=>rows.every((p,i)=>!i || p.at > rows[i-1].at)).optional(),
       sleepStart: minute, sleepEnd: minute, goalWake: minute,
       sleepTimeline:sleepTimeline.optional(),
       awakeCount:z.number().int().min(0).max(1440).optional(),

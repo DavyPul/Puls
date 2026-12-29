@@ -54,6 +54,10 @@ const applicationTest = {
     assert.equal(delta.status,200)
     const update=await delta.json()
     assert.equal(update.data.days[0].battery,45)
+    assert.deepEqual(update.data.days[0].batteryReadings,[
+      {at:Date.parse('2026-12-19T07:11:00Z'),value:52},
+      {at:Date.parse('2026-12-19T07:13:00Z'),value:45},
+    ])
     assert.equal(update.data.days[0].steps,2026)
     assert.equal(update.data.days[0].sleep,undefined)
     assert.equal(update.data.days[0].fitnessAge,undefined)
@@ -76,6 +80,8 @@ const applicationTest = {
       assert.equal(chunks.length,2)
       assert.equal(chunks[0].battery,52)
       assert.deepEqual(chunks[0].batterySample,today.batterySample)
+      assert.deepEqual(chunks[0].batteryReadings,update.data.days[0].batteryReadings)
+      assert.deepEqual(chunks[1].data.days[0].batteryReadings,chunks[0].batteryReadings)
       assert.equal(chunks[0].steps,undefined)
       assert.deepEqual(chunks[1].data.days,[today])
       assert.deepEqual(chunks[1].data.acts.map(a=>[a.garminId,a.date]),[['618','2026-12-18']])

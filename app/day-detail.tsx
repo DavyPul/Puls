@@ -7,7 +7,8 @@ import { asTime } from './health'
 import {clockTime} from './device'
 import { level } from './insights'
 import { shortTime, sessionWeek } from './overview'
-import { batteryPoint, fromSummary } from './body-battery'
+import { fromSummary } from './body-battery'
+import { batteryPlot } from './battery-plot'
 import { BatterySource, overviewLabel } from './battery-source'
 import { energyPoints } from './energy-orb'
 import { CoachLink } from './dashboard'
@@ -23,13 +24,15 @@ export function Trio({rows}:{rows:string[][]}) {
 
 export function EnergyToday(){
   const {day,go,open,data}=useApp()
-  const {moments,readings}=energyPoints(day,data.acts)
+  const {list,ticks,readings:timed,timeAxis,caption}=batteryPlot(day)
+  const {moments,readings}=energyPoints(day,data.acts,timed)
   const current=level(day)
-  const [picked,pick]=useState<number>()
+  const [selection,select]=useState<number>()
+  // Keep the selected instant fixed while an older fragment is inserted.
+  const index=timed?.findIndex(p=>p.at===selection) ?? selection
+  const picked=index!=null && index>=0 ? index : undefined
+  const pick=(i:number)=>select(timed?.[i]?.at ?? i)
   const last=readings.at(-1)
-  const list=(day.energy??[]).slice(0,last==null?0:last.t/10+1).map(v=>v??undefined)
-  const point=batteryPoint(day)
-  if(point && list.length)list[list.length-1]=point.value
   const compare=day.wakeBattery!=null && current!=null
   const change=compare?current!-day.wakeBattery!:undefined
   const text=change==null?'Bekijk de duur en de fasen van je laatste nacht.':change===0?'Je batterij staat even hoog als bij het opstaan.':
@@ -44,7 +47,7 @@ export function EnergyToday(){
       <div className="box pad energyChart">
         <h3>Je energie sinds middernacht</h3>
         <BatterySource day={day}/>
-        {list.length?<Curve list={list} color="var(--mint)" tone="energy" domain={[0,100]} ticks={list.map((_,i)=>i===list.length-1&&point?clockTime(point.at):asTime(i*10))}
+        {list.length?<Curve list={list} color="var(--mint)" tone="energy" domain={[0,100]} ticks={ticks} timeAxis={timeAxis}
           format={v=>number(v)+' / 100'} selected={picked} onSelect={pick}/>:<>
           <p>Voor deze dag heeft Garmin nog geen meetpunten per tijdstip gedeeld.</p>
           <button className="link" onClick={()=>open('connect')}>Garmin en data</button>
@@ -52,13 +55,14 @@ export function EnergyToday(){
         {day.wakeBattery!=null&&<div className="inline wakeTime"><Sunrise size={18} color="var(--orange)"/>
           {day.sleepEnd!=null?asTime(day.sleepEnd)+' · ':''}Opgestaan met {number(day.wakeBattery)}
         </div>}
-        {list.length>0&&<small>Per 10 min · laatste punt is de recentste meting.</small>}
+        {list.length>0&&<small>{caption}</small>}
         {moments.some(m=>m.name!=='Opstaan'&&m.name!=='Laatste')&&
           <div className="momentChoices">
-            {moments.filter(m=>m.when!=null && m.name!=='Opstaan').map(m=>
-              <button key={m.name} onClick={()=>pick(m.when!/10)} aria-pressed={(picked??list.length-1)===m.when!/10}>
+            {moments.filter(m=>m.when!=null && m.name!=='Opstaan').map(m=>{
+              const i=timed?.findLastIndex(p=>p.t===m.when && p.v===m.value) ?? m.when!/10
+              return <button key={m.name} onClick={()=>pick(i)} aria-pressed={(picked??list.length-1)===i}>
                 {m.name} · {number(m.value)}
-              </button>)}
+              </button>})}
           </div>}
       </div>
     </div>

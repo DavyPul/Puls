@@ -49,6 +49,7 @@ export type DailyExtras = {
   batteryAt?: number
   batterySummary?: BatterySummary
   batterySample?: BatteryPoint
+  batteryReadings?: BatteryPoint[]
   cirqa?: import('./device').Charge
   fitnessAge?: number
   ageGoal?: number

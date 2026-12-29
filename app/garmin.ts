@@ -10,8 +10,9 @@ import {
 } from './core'
 import { timedSteps, stepCount, mergeIntervals, type StepInterval } from './steps'
 import { discipline } from './sports'
+import { batteryWindow, energySlots, mergeBatteryReadings, type BatteryPoint } from './body-battery'
 import {
-  localStamp, maxSegments, minuteMs, normalizeNight, validInstant, withNight,
+  localMinute, localStamp, maxSegments, minuteMs, normalizeNight, validInstant, withNight,
   type SleepInterval, type SleepTimeline,
 } from './sleep-timeline'
 type Row = Record<string, unknown>
@@ -129,19 +130,21 @@ export function liveBatterySummary(payload: unknown, date: string, receivedAt: n
   }
 }
 
-function latestEnergy(o:Row) {
-  let batteryAt=0,battery:number|undefined
+const unavailableBattery = /MISSING|INVALID|UNMEASUR|UNKNOWN|NO_DATA|OFF_BODY|NOT_WORN/i
+function timedEnergy(o:Row, date:string) {
   const points=o.bodyBatteryValuesArray
-  if(!Array.isArray(points))return
+  if(!Array.isArray(points) || !points.length)return
+  const {start,end}=batteryWindow(date)
+  const limit=Date.now()+minuteMs
+  const rows:BatteryPoint[]=[]
   for(const point of points) {
     if(!Array.isArray(point))continue
     const at=stamp(point[0]), v=pos(point.length>=3 ? point[2] : point[1],100)
-    if(!v || !Number.isFinite(at) || at<1e12 || at<batteryAt || at>Date.now()+60000)continue
-    if(typeof point[1]==='string' && /MISSING|INVALID|UNMEASUR|UNKNOWN|NO_DATA|OFF_BODY|NOT_WORN/i.test(point[1]))continue
-    batteryAt=at
-    battery=v
+    if(v==null || v<1 || !validInstant(at) || at<start || at>=end || at>limit)continue
+    if(typeof point[1]==='string' && unavailableBattery.test(point[1]))continue
+    rows.push({at,value:v})
   }
-  return battery!=null?{battery,batteryAt}:undefined
+  return rows.length ? mergeBatteryReadings([], rows) : undefined
 }
 function series(o: Row, battery: boolean, stress = false) {
   const list = stress ? (o.stressValuesArray ?? o.stressLevelValuesArray) : battery ? o.bodyBatteryValuesArray : o.heartRateValues
@@ -152,23 +155,11 @@ function series(o: Row, battery: boolean, stress = false) {
   const instant=(v:unknown)=>typeof v==='number' && v>=0 && v<1e9 ? v : stamp(v)
   const origin=instant(o.startTimestampGMT ?? o.startTimestampGmt)
   for (const point of list) {
-    if (!Array.isArray(point) || (battery&&typeof point[1]==='string'&&/MISSING|INVALID|UNMEASUR|UNKNOWN|NO_DATA|OFF_BODY|NOT_WORN/i.test(point[1]))) continue
+    if (!Array.isArray(point) || (battery&&typeof point[1]==='string'&&unavailableBattery.test(point[1]))) continue
     const t = instant(point[0]),
       v = pos(battery ? (point.length>=3 ? point[2] : point[1]) : point[1], battery || stress ? 100 : 260)
     if (!Number.isFinite(t) || v == null || (!stress && !v) || (battery && t > Date.now()+60000)) continue
-    let idx = Math.floor((t - origin) / 600000)
-    if (!Number.isFinite(idx)) {
-      const [h, m] = new Date(t)
-        .toLocaleTimeString('en-GB', {
-          timeZone: 'Europe/Brussels',
-          hour12: false,
-          hour: '2-digit',
-          minute: '2-digit',
-        })
-        .split(':')
-        .map(Number)
-      idx = Math.floor((h * 60 + m) / 10)
-    }
+    const idx = Number.isFinite(origin) ? Math.floor((t - origin) / 600000) : Math.floor(localMinute(t) / 10)
     if (slots[idx]) slots[idx].push(v)
   }
   if (!slots.some((x) => x.length)) return
@@ -177,7 +168,7 @@ function series(o: Row, battery: boolean, stress = false) {
 function maxOxygen(row: Row) {
   return pos(row.vo2MaxPreciseValue, 120) || pos(row.vo2MaxValue, 120) || undefined
 }
-export function dayRead(r: Row): Day | undefined {
+export function dayRead(r: Row, axis: 'report' | 'calendar' = 'report'): Day | undefined {
   const bike = objectFields(r.cycling), generic = objectFields(r.generic)
   const o = { ...r, ...objectFields(r.dailySleepDTO), ...objectFields(r.hrvSummary) },
     timeline = garminNight(o),
@@ -191,7 +182,14 @@ export function dayRead(r: Row): Day | undefined {
   const temp = deviation(o.skinTempDeviationCelsius ?? o.avgSkinTempDeviationCelsius ??
     o.skinTemperatureDeviationCelsius ?? o.skinTempDeviation ?? o.skinTemperatureDeviation)
   const sleepNeed = pos(o.sleepNeedMinutes ?? objectFields(o.sleepNeed).actual, 1440)
-  const current=latestEnergy(o)
+  const batteryReadings=timedEnergy(o,date)
+  const current=batteryReadings?.at(-1)
+  // A standalone report may start at any time. When joining fragments, use
+  // the calendar clock and reserve relative offsets for older file exports.
+  const offsets = !current && Array.isArray(o.bodyBatteryValuesArray) &&
+    o.bodyBatteryValuesArray.some(p=>Array.isArray(p) && typeof p[0]==='number' && p[0]>=0 && p[0]<1e9)
+  const energy = batteryReadings && axis==='calendar' ? energySlots(batteryReadings) :
+    current || offsets ? series(o,true) : undefined
   const readings=Array.isArray(o.hrvReadings)?o.hrvReadings.flatMap(item=>{
     const row=objectFields(item)
     const at=stamp(row.readingTimeGMT??row.readingTimeGmt??row.timestampGMT),value=pos(row.hrvValue,600)
@@ -204,7 +202,8 @@ export function dayRead(r: Row): Day | undefined {
   const vigorous=mm(o.vigorousIntensityMinutesInSeconds)??pos(o.vigorousIntensityMinutes,1440)
   const d: Day = defined({
     date,
-    batteryAt:current?.batteryAt,
+    batteryAt:current?.at,
+    batteryReadings,
     hrvReadings:readings.length?readings:undefined,
     dayOx:pos(o.averageSpO2,100)||undefined,lastOx:pos(o.latestSpO2,100)||undefined,
     weightKg:weight && weight>=1000?weight/1000:undefined,
@@ -224,7 +223,7 @@ export function dayRead(r: Row): Day | undefined {
     stressCurve: series(o,false,true),
     stressHigh: mm(o.highStressDurationInSeconds ?? o.highStressDuration),
     pulse: series(o, false),
-    energy: series(o, true),
+    energy,
     steps: pos(
       o.totalSteps ??
         stepFields.totalSteps ??
@@ -260,7 +259,7 @@ export function dayRead(r: Row): Day | undefined {
       pos(b.atWakeTime ?? b.atWakeTimeValue ?? b.wakeTimeValue ?? o.bodyBatteryAtWakeTime, 100) || undefined,
     peakBattery: pos(b.highestValue ?? b.maxValue ?? o.bodyBatteryHighestValue, 100) || undefined,
     lowBattery: pos(b.lowestValue ?? b.minValue ?? o.bodyBatteryLowestValue, 100) || undefined,
-    battery: current?.battery ?? summaryValue(o) ??
+    battery: current?.value ?? summaryValue(o) ??
       (pos(b.endOfDayValue ?? o.bodyBatteryEndOfDayValue ?? o.bodyBattery, 100) || undefined),
     charged: pos(b.chargedValue ?? o.bodyBatteryChargedValue ?? o.charged),
     drained: pos(b.drainedValue ?? o.bodyBatteryDrainedValue ?? o.drained),
@@ -427,7 +426,7 @@ export function parseGarmin(obj: unknown): Data {
         continue
       }
     }
-    const d = dayRead(row)
+    const d = dayRead(row,'calendar')
     if (d) days.push(d)
   }
   for (const [date, rows] of intervals) days.push({date, stepIntervals: mergeIntervals([], rows)})

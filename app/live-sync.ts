@@ -6,8 +6,8 @@ type Result = { data: Data; warnings: string[];retryInSeconds?:number }
 // Send just the dashboard fields as the first line. The final line contains
 // the normal complete sync result. No second token exchange or repeat reads.
 export function batteryFirst(day: Day, finish: () => Promise<Response>, headers: HeadersInit) {
-  const {date,battery,batteryAt,batterySample,batterySummary,energy} = day
-  const head = JSON.stringify({date,battery,batteryAt,batterySample,batterySummary,energy})
+  const {date,battery,batteryAt,batterySample,batterySummary,batteryReadings,energy} = day
+  const head = JSON.stringify({date,battery,batteryAt,batterySample,batterySummary,batteryReadings,energy})
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
       controller.enqueue(new TextEncoder().encode(head+'\n'))

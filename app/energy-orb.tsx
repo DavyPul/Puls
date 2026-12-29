@@ -114,12 +114,12 @@ export function Battery(){
   </button>
 }
 
-export function energyPoints(day:Day,acts:Activity[]){
+export function energyPoints(day:Day,acts:Activity[],timed?:{t:number;v:number}[]){
   const series=day.energy??[]
-  const readings=series.flatMap((v,i)=>v==null?[]:[{t:i*10,v}])
+  const readings=timed ?? series.flatMap((v,i)=>v==null?[]:[{t:i*10,v}])
   const point=batteryPoint(day)
   const last=readings.at(-1)
-  if(point && last)last.v=point.value
+  if(!timed && point && last)last.v=point.value
   const latest=level(day)
   const moments:{name:string;value:number;when?:number}[]=[]
   if(day.wakeBattery!=null) moments.push({name:'Opstaan',value:day.wakeBattery,when:day.sleepEnd})

@@ -2,6 +2,12 @@
 
 Each release records new features, changes to existing behaviour and upgrade notes. See the [version history](README.md#version-history) for the full timeline.
 
+## Unreleased
+
+- Body Battery keeps Garmin's original measurement times across partial responses, duplicate updates and cloud sync. New readings and corrections are merged by timestamp. A daily summary can still change the dial without adding a measurement to the chart.
+- Both day charts use the time of each sample and show the count and latest measurement. Gaps over 15 minutes break the line. The 15-minute threshold is a display choice, independent of how often the device syncs.
+- Multi-day imports include earlier Body Battery timelines. Opening a previous day with missing detail can request it again, subject to the existing daily retry limit. Older ten-minute values remain available while detail is missing. No D1 migration is needed.
+
 ## v26 · 29 December 2026
 
 ### Added

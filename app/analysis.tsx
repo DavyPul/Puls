@@ -2,7 +2,7 @@
 import {StepWeek} from './step-chart'
 import {rollingHRV} from './reference'
 import {useChoice} from './choice'
-import {batteryPoint} from './body-battery'
+import {batteryPlot} from './battery-plot'
 import {clockTime} from './device'
 import {categories,missing} from './metrics'
 import { useState } from 'react'
@@ -227,34 +227,32 @@ export function Measures() {
 }
 export function IntraDay({ energyFirst = false }: { energyFirst?: boolean }) {
   const { day, date } = useApp()
-  const [i, change] = useChoice('analysis.i2',day.energy && energyFirst ? 1 : day.pulse ? 0 : 1)
-  if (!day.pulse && !day.energy) return null
-  const data = i ? day.energy : day.pulse,
-    unit = i ? ' / 100' : ' bpm'
-  const ticks = Array.from(
+  const hasEnergy = !!(day.batteryReadings?.length || day.energy?.some(x=>x!=null))
+  const hasPulse = day.pulse?.some(x=>x!=null)
+  const [choice, change] = useChoice(energyFirst ? 'analysis.energy' : 'analysis.i2',energyFirst ? 1 : 0,[0,1])
+  if (!hasPulse && !hasEnergy) return null
+  const i = !hasEnergy ? 0 : !hasPulse ? 1 : choice
+  const battery = i ? batteryPlot(day,true) : undefined
+  const unit = i ? ' / 100' : ' bpm'
+  const ticks = battery?.ticks ?? Array.from(
     { length: 144 },
     (_, j) => String(Math.floor(j / 6)).padStart(2, '0') + ':' + String((j % 6) * 10).padStart(2, '0'),
   )
-  const list = (data || []).map((x) => x ?? undefined)
-  const end=list.findLastIndex(v=>v!=null)
-  const measured=i && end>=0 ? batteryPoint(day) : undefined
-  if(measured) {
-    list[end]=measured.value
-    ticks[end]=clockTime(measured.at)
-  }
+  const list = battery?.list ?? (day.pulse ?? []).map((x) => x ?? undefined)
   const numbers = values(list)
   return (
     <div className="box pad stack">
       <div className="row wrap">
         <h2>Door de dag heen</h2>
-        {day.pulse && day.energy ? (
+        {hasPulse && hasEnergy ? (
           <Seg opts={['Hartslag', 'Body Battery']} value={i} change={change} />
         ) : (
           <small>{i ? 'Body Battery' : 'Hartslag'}</small>
         )}
       </div>
       <Curve
-        key={i}
+        key={date+'-'+i}
+        timeAxis={battery?.timeAxis}
         list={list}
         color={i ? ml.battery[2] : ml.rest[2]} tone={i?'energy':'pulse'} domain={i?[0,100]:undefined}
         ticks={ticks}
@@ -262,7 +260,7 @@ export function IntraDay({ energyFirst = false }: { energyFirst?: boolean }) {
       />
       {!!numbers.length && (
         <div className="row wrap">
-          <span className="caption">{label(date)} · per 10 min{measured?' · laatste punt gemeten':''}</span>
+          <span className="caption">{label(date)} · {battery?.caption ?? 'per 10 min'}</span>
           <span>
             {number(Math.min(...numbers))} – {number(Math.max(...numbers))}
             {unit}

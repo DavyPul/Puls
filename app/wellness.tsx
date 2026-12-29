@@ -245,7 +245,7 @@ function EnergyReport({ navigate }: { navigate: (i: number) => void }) {
   const { data, day, date, open, pref } = useApp()
   const balance = net(day)
   const hints = dayInsight(data, day, pref.sleep)
-  const traces = values((day.energy || []).map((x) => x ?? undefined))
+  const traces = day.batteryReadings?.map(p=>p.value) ?? values((day.energy || []).map((x) => x ?? undefined))
   const high = day.peakBattery ?? (traces.length ? Math.max(...traces) : undefined)
   const low = day.lowBattery ?? (traces.length ? Math.min(...traces) : undefined)
   const signals = signalList(data, day).filter((s) => s.v != null)
@@ -256,7 +256,7 @@ function EnergyReport({ navigate }: { navigate: (i: number) => void }) {
   const stats = weekly(data, date)
   return (
     <>
-      <EnergyToday/>
+      <EnergyToday key={day.date}/>
       <HealthLinks items={['Coach','Slaap','Monitor']}/>
       <div className="columns even">
         <div className="box pad stack batteryPanel">
@@ -403,7 +403,7 @@ function EnergyReport({ navigate }: { navigate: (i: number) => void }) {
             28 dagen · {values(series).length} metingen · Gemiddeld {number(avg(series))} pt
           </small>
         </div>
-        {day.pulse?.some(x=>x!=null)&&<IntraDay/>}
+        <IntraDay energyFirst/>
       </div>
       <p className="caption">
         Deze vergelijkingen zijn bedoeld voor sportinzicht. Ze voorspellen je prestaties niet en geven geen

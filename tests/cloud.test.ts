@@ -6,6 +6,8 @@ import {cloudRequest} from '../app/cloud-server'
 import {exchange, Overlap, removeOnline, SyncProblem, type Transport} from '../app/cloud-client'
 import {rebase, type Snapshot, type Version, type CloudResult} from '../app/cloud-model'
 import {initial, range} from '../app/core'
+import {parseGarmin} from '../app/garmin'
+import {batteryPlot} from '../app/battery-plot'
 
 const origin='https://puls.example.test'
 const owner='test@example.test'
@@ -276,6 +278,31 @@ test('Sync across devices keeps the newest measured Body Battery and Cirqa sampl
   assert.deepEqual(rebase(b.base,desktop,current.base).real.days[0],merged)
   assert.deepEqual((await exchange(current.base,current,{transport})).base.real.days[0],merged)
   db.close()
+})
+
+test('Different fragments with the same last sample survive encrypted storage and a second device',async()=>{
+  const {transport,db}=database()
+  try {
+    const date='2026-12-19'
+    const sample=(minute:number,value:number)=>[Date.parse(date+'T10:00:00Z')+minute*60000,'MEASURED',value]
+    const fragment=(minute:number,value:number)=>parseGarmin([{date,bodyBatteryValuesArray:[
+      sample(minute,value),sample(10,55)
+    ]}]).days[0]
+    const first=device()
+    first.real.days=[fragment(0,63)]
+    const a=await exchange(first,undefined,{activate:true,transport})
+    const second=device()
+    second.real.days=[fragment(5,57)]
+    const b=await exchange(second,undefined,{activate:true,transport})
+    const back=await exchange(a.base,a,{transport})
+    const restored=await exchange(blank(),undefined,{activate:true,transport})
+    for (const result of [b,back,restored]) {
+      const plot=batteryPlot(result.base.real.days[0])
+      assert.deepEqual(plot.ticks,['11:00','11:05','11:10'])
+      assert.deepEqual(plot.list,[63,57,55])
+    }
+    assert.doesNotMatch(JSON.stringify(db.prepare('SELECT content FROM puls_days').all()),/batteryReadings/)
+  }finally{db.close()}
 })
 
 test('Status and invalid writes leave all tables empty. Removal also clears active shares',async()=>{

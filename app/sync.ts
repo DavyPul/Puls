@@ -275,6 +275,7 @@ export async function sync(request: Request,secret?:string) {
     const activitySearch = '/activitylist-service/activities/search/activities'
     const primarySummary = '/usersummary-service/usersummary/daily?calendarDate=' + end
     const summaries = '/usersummary-service/v2/dailysummaries'
+    const batteryReports = '/wellness-service/wellness/bodyBattery/reports/daily'
     async function get(name: string, path: string) {
       if (stopped) return 0
       try {
@@ -293,6 +294,12 @@ export async function sync(request: Request,secret?:string) {
         const obj = await r.json()
         const payload=name==='weging'?garminRows(obj).sort((a,b)=>String(a.timestampGMT??'').localeCompare(String(b.timestampGMT??''))):obj
         const parsed = path === nightPath ? readNight(obj) : parseGarmin(payload)
+        if (path.startsWith(batteryReports+'?')) {
+          const query = new URL(path,base).searchParams
+          const from = query.get('startDate')!, to = query.get('endDate')!
+          parsed.days = parsed.days.filter(d => d.date >= from && d.date <= to)
+          parsed.acts = []
+        }
         if (today && (path === primarySummary || path.startsWith(summaries+'?')) &&
             !all.days.find(d => d.date === end)?.batterySummary) {
           const day = parsed.days.find(d => d.date === end)
@@ -320,8 +327,7 @@ export async function sync(request: Request,secret?:string) {
     // take several seconds, especially when an activity import is in progress.
     await Promise.all([
       wants('summary') && get('laatste dag', primarySummary),
-      wants('energy') && get('energieverloop',
-        '/wellness-service/wellness/bodyBattery/reports/daily?startDate='+end+'&endDate='+end),
+      wants('energy') && get('energieverloop',batteryReports+'?startDate='+end+'&endDate='+end),
     ])
     if (delta && wants('summary')) {
       const d = all.days.find(d=>d.date===end)
@@ -355,8 +361,12 @@ export async function sync(request: Request,secret?:string) {
       for (let offset = 0; !delta && offset < n && !stopped; offset += 28) {
         const b = shift(end, -offset),
           a = shift(b, 1 - Math.min(28, n - offset)),
-          q = '?startDate=' + a + '&endDate=' + b
+          q = '?startDate=' + a + '&endDate=' + b,
+          // The selected day was already sent to the dial. Load earlier
+          // timelines in the same bounded windows as the summary import.
+          batteryEnd = offset === 0 ? shift(b,-1) : b
         await Promise.all([
+          a <= batteryEnd && get('energieverloop',batteryReports+'?startDate='+a+'&endDate='+batteryEnd),
           get('dagoverzicht', summaries + q),
           get('slaap', '/sleep-service/sleep/dailySleepSummariesByDate' + q),
           get('HRV', '/hrv-service/hrv/daily/' + a + '/' + b),

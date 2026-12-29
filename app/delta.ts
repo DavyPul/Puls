@@ -1,5 +1,6 @@
 import {deferred,combine,iso,shift,type Activity,type Data,type Day} from './core'
 import {hasSleepSummary} from './sleep-timeline'
+import {incompleteBattery} from './body-battery'
 export const parts=['summary','heart','energy','oxygen','night','hrv','age','activities','water','weight','ox'] as const
 export type Part=typeof parts[number]
 export function selectParts(day:Day|undefined,live:boolean,final=false):Part[] {
@@ -8,7 +9,8 @@ export function selectParts(day:Day|undefined,live:boolean,final=false):Part[] {
     switch(key){
       case 'activities':return update||!day
       case 'summary':return update||day?.steps==null||day?.rest==null
-      case 'energy':return update||!day?.energy
+      // The selected historical day shares the existing 24-hour retry guard.
+      case 'energy':return update||incompleteBattery(day)
       case 'heart':return update||!day?.pulse
       case 'night':return !day?.sleepTimeline || !day.sleep || day.sleepTimeline.partialStart
       case 'hrv':return !day?.hrv||!day.hrvReadings

@@ -64,8 +64,9 @@ function alignSamples(local:Day,remote:Day,base?:Day):[Day,Day]{
     patch.stepIntervals = mergeIntervals(remote.stepIntervals, local.stepIntervals, base?.stepIntervals)
   }
   if (batteryPoint(local)?.at !== batteryPoint(remote)?.at ||
+      !equal(local.batteryReadings,remote.batteryReadings) || !equal(local.energy,remote.energy) ||
       !equal(local.batterySummary,remote.batterySummary)) {
-    Object.assign(patch,batteryUpdate(remote,local))
+    Object.assign(patch,batteryUpdate(remote,local,base))
   }
   if(local.cirqa&&remote.cirqa&&local.cirqa.at!==remote.cirqa.at)
     patch.cirqa=local.cirqa.at>remote.cirqa.at?local.cirqa:remote.cirqa

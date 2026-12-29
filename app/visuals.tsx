@@ -156,7 +156,13 @@ export function Arc({
   )
 }
 
+export type TimeAxis = {
+  positions: number[]
+  breaks: Set<number>
+  labels: string[]
+}
 type ChartProps = {
+  timeAxis?: TimeAxis
   list: (number | undefined)[]
   color: string
   mini?: boolean
@@ -168,7 +174,7 @@ type ChartProps = {
   selected?: number
   onSelect?: (i:number)=>void
 }
-export function Curve({ list, color, mini = false, ticks, format, baseline, domain, selected, onSelect,tone }: ChartProps) {
+export function Curve({ list, color, mini = false, ticks, format, baseline, domain, selected, onSelect,tone,timeAxis }: ChartProps) {
   const id = 'fill' + useId().replace(/[^a-z0-9]/gi, ''),
     [local, change] = useState<number>()
   const idx=onSelect?selected:local, setIdx=onSelect??change
@@ -186,12 +192,12 @@ export function Curve({ list, color, mini = false, ticks, format, baseline, doma
     spread = max - min || 1
   const w = mini ? 240 : 560,
     h = mini ? 56 : 176
-  const x = (i: number) => (n === 1 ? w / 2 : 5 + (i * (w - 10)) / (n - 1)),
+  const x = (i: number) => 5 + (w - 10) * (timeAxis?.positions[i] ?? (n === 1 ? .5 : i / (n - 1))),
     y = (v: number) => (max === min ? h / 2 : 8 + ((max - v) * (h - 20)) / spread)
   const segments: number[][] = []
   list.forEach((v, i) => {
     if (v == null) return
-    if (!i || list[i - 1] == null) segments.push([])
+    if (!i || list[i - 1] == null || timeAxis?.breaks.has(i)) segments.push([])
     segments.at(-1)!.push(i)
   })
   const palette=tone==='pulse'?['#60a5ff','#13c9cd','#4dd77b','#ffac38','#ff5269']:
@@ -204,6 +210,14 @@ export function Curve({ list, color, mini = false, ticks, format, baseline, doma
   const i = idx != null ? Math.min(idx, n - 1) : last
   const pick = (el: HTMLElement, cx: number) => {
     const b = el.getBoundingClientRect()
+    if (timeAxis) {
+      const target = (cx - b.left) / b.width * w
+      let nearest = 0
+      for (let j = 1; j < n; j++)
+        if (Math.abs(x(j)-target) < Math.abs(x(nearest)-target)) nearest = j
+      setIdx(nearest)
+      return
+    }
     setIdx(Math.min(n - 1, Math.max(0, Math.round(((cx - b.left) / b.width) * (n - 1)))))
   }
   return (
@@ -216,7 +230,10 @@ export function Curve({ list, color, mini = false, ticks, format, baseline, doma
       )}
       <div
         className="plot"
-        onPointerDown={mini ? undefined : (e) => pick(e.currentTarget, e.clientX)}
+        onPointerDown={mini ? undefined : (e) => {
+          if (timeAxis) e.currentTarget.setPointerCapture(e.pointerId)
+          pick(e.currentTarget, e.clientX)
+        }}
         onPointerMove={
           mini
             ? undefined
@@ -287,6 +304,7 @@ export function Curve({ list, color, mini = false, ticks, format, baseline, doma
         {!mini && (
           <input
             type="range"
+            style={timeAxis ? {pointerEvents:'none'} : undefined}
             min={0}
             max={Math.max(n - 1, 0)}
             value={i}
@@ -298,7 +316,8 @@ export function Curve({ list, color, mini = false, ticks, format, baseline, doma
       </div>
       {!mini && (
         <div className="axis row">
-          {[...new Set([0, Math.floor((n - 1) / 2), n - 1])].map((j) => (
+          {timeAxis ? timeAxis.labels.map((label,j) => <span key={j}>{label}</span>) :
+          [...new Set([0, Math.floor((n - 1) / 2), n - 1])].map((j) => (
             <span key={j}>{ticks?.[j]}</span>
           ))}
         </div>
