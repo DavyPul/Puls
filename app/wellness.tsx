@@ -19,7 +19,7 @@ import {
 import { HealthLinks } from './quick-links'
 import { EnergyToday, SleepToday } from './day-detail'
 import { DailyCoach } from './coach'
-import { SleepCoach, HabitsPanel } from './routines'
+import { SleepCoach } from './routines'
 import { Monitor, AgePanel } from './monitor'
 import { ConditionLink } from './condition-panel'
 import { healthTabs, useApp } from './context'
@@ -306,7 +306,7 @@ function EnergyReport({ navigate }: { navigate: (i: number) => void }) {
             </ul>
           ) : (
             <p>
-              Je eerste vergelijking verschijnt na zeven meetdagen.
+              Je eerste vergelijking verschijnt na veertien meetdagen.
             </p>
           )}
           <button className="link" onClick={() => navigate(3)}>
@@ -359,7 +359,7 @@ function EnergyReport({ navigate }: { navigate: (i: number) => void }) {
                       </div>
                     </>
                   ) : (
-                    <small>{n} van 7 eerdere metingen</small>
+                    <small>{n} van 14 eerdere metingen</small>
                   )}
                 </button>
               ))}
@@ -370,8 +370,8 @@ function EnergyReport({ navigate }: { navigate: (i: number) => void }) {
             </button>
           )}
           <p className="caption">
-            De band toont de middelste helft van je metingen over de 28 dagen hiervoor. De stip is de gekozen
-            dag. Vanaf 7 metingen maken we de vergelijking. Een dag die nog loopt kan afwijken.
+            De band toont het robuuste bereik rond je mediaan over de 28 dagen hiervoor. De stip is de gekozen
+            dag. Vanaf 14 metingen maken we de vergelijking. Een dag die nog loopt kan afwijken.
           </p>
         </div>
       </div>
@@ -721,7 +721,7 @@ function SessionEnergy() {
     </div>
   )
 }
-function Journal() {
+export function Journal() {
   const { data, date, pref, choose } = useApp()
   const [i, select] = useChoice('wellness.i2',1),
     [windowIndex, period] = useChoice('wellness.windowIndex1',1)

@@ -1,8 +1,9 @@
 /** @jsxImportSource ./i18n */
+import {sleepPlan} from './guidance'
 import {useChoice} from './choice'
 import { useState } from 'react'
-import { ArrowUpRight, BedDouble, BookHeart, Coffee, Dumbbell, MoonStar, Plus, RefreshCw, Sunrise, Thermometer, Timer } from 'lucide-react'
-import { daysFor, label, metricLabels, number, shift, show, sites, type Day, type Key } from './core'
+import { ArrowUpRight, BedDouble, Dumbbell, MoonStar, RefreshCw, Sunrise, Thermometer, Timer } from 'lucide-react'
+import { daysFor, label, metricLabels, number, shift, show, type Day, type Key } from './core'
 import { useApp } from './context'
 import { asTime, fitnessReport, sleepReport, summarize } from './health'
 import { Basis, SourcesLink } from './evidence'
@@ -47,7 +48,7 @@ export function HealthStrip() {
 const chartTypes=['sleep','score','awake','hrv','rested'] as const
 const chartNames=['Slaapduur','Slaapscore','Wakker','HRV']
 export function SleepPanel(){
-  const {day,data,date,pref,open}=useApp()
+  const {day,data,date,pref}=useApp()
   const [index,change]=useChoice('night.index1',1), n=periods[index]
   const [metric,setMetric]=useChoice('night.metric',0)
   const k=chartTypes[metric]
@@ -55,7 +56,7 @@ export function SleepPanel(){
   const r=sleepReport(dates,pref.sleep)
   const prev=sleepReport(daysFor(data,shift(date,-n),n),pref.sleep).duration
   const {duration:d,ends,starts}=r
-  const target=ends.n>=3 && ends.center!=null?asTime(ends.center-pref.sleep*60):undefined
+  const target=sleepPlan(data,date,pref).bed
   const count=d.n-r.underSeven
   const smallSample=d.n<3
   return <>
@@ -116,7 +117,7 @@ export function SleepPanel(){
             <>
               {r.underSeven>0 && <p>Je sliep {r.underSeven} van de {d.n} nachten minder dan 7 uur. Voor volwassenen van 18 tot 60 jaar is regelmatig minstens 7 uur het algemene advies.</p>}
               <p>{r.underSeven>=d.n/2?'Probeer meer tijd voor je nachtrust vrij te houden. ':''}Kies een vast uur om op te staan dat ook in het weekend haalbaar is. Kijk na een week hoe uitgerust je wakker wordt.</p>
-              {target && <p>Om je eigen doel van {asleep(pref.sleep*60)} te halen bij ontwaken om {asTime(ends.center)}, zou je rond <strong>{target}</strong> al moeten slapen. Voor inslapen en wakker liggen heb je extra tijd nodig.</p>}
+              {target && <p>Je geplande bedtijd is <strong>{target}</strong>. Bekijk je slaapplanning voor je gekozen wektijd en de berekening.</p>}
             </>}
         </div>
         <Basis ids={['rhythm','review','sleep','diary']}/>
@@ -172,7 +173,7 @@ function ContextTable(){
         return <div key={k}>
           <span>{k==='temp'?'Huid Δ':metricLabels[k][0]}</span>
           <b>{unit(k,day[k])}</b>
-          <b>{unit(k,hist.n>=7?hist.median:undefined)}<small>{hist.n}/28 dagen</small></b>
+          <b>{unit(k,hist.n>=14?hist.median:undefined)}<small>{hist.n}/28 dagen</small></b>
         </div>
       })}
     </div>
@@ -187,7 +188,7 @@ function ContextTable(){
 
 
 export function TemperaturePanel(){
-  const {data,date,day,open,syncNight,connected,demo,busy}=useApp()
+  const {data,date,day,syncNight,connected,demo,busy}=useApp()
   const [index,change]=useChoice('night.index2',1), n=periods[index]
   const days=daysFor(data,date,n)
   const stats=summarize(days.map(d=>d.temp))

@@ -1,5 +1,6 @@
 /** @jsxImportSource ./i18n */
 'use client'
+import {clearClimbConsent} from './climb-labels'
 import React, { useCallback, useEffect, useEffectEvent, useRef, useState, useMemo } from 'react'
 import {
   House,
@@ -38,7 +39,8 @@ import { PullRefresh } from './use-refresh'
 import { observeSteps } from './steps'
 import { newStepDays, stepGap } from './step-week'
 import {gap,hasTrack,mergeLive,nextDetail,selectParts} from './delta'
-import {GarminError} from './store'
+import {GarminError,book,clearTicket,resumeGarmin,noteLimit,pauseLabel} from './store'
+import {hydrate,requiredTracks,TabConflict} from './local-records'
 import {locale} from './locale'
 import { withMeasurements } from './overview'
 import { ThemeToggle } from './theme'
@@ -50,12 +52,11 @@ import { splitSessions } from './sports'
 import {
   type Archive,
   type Saved,
-  freshState,
-  save,
-  read,
+
   storeLocal,
   remember,
   forget,
+  freshState,
   recall,
   remote,
   SiteSessionExpired,
@@ -83,6 +84,7 @@ export default function Puls({ signInPath }: { signInPath: string }) {
   }
   const [state, set] = useState<Saved>(freshState)
   const { real, pref, demo, last, favoriteKeys } = state
+  const [opening,explainOpening]=useState<'loading'|'blocked'|'failed'>('loading')
   const [ready, load] = useState(false),
     [today, dayChange] = useState(''),
     [date, dateChange] = useState(''),
@@ -136,6 +138,7 @@ export default function Puls({ signInPath }: { signInPath: string }) {
     dateChange(stamp ? today : newest || today)
   }
   function add(d: Data) {
+    clearClimbConsent()
     adopt(d)
     clearModal()
     toast(
@@ -211,6 +214,7 @@ export default function Puls({ signInPath }: { signInPath: string }) {
     )
   }
   function reportFailure(e: unknown) {
+    throttle(e)
     if (!sessionError(e))
       toast(
         e instanceof Error && e.name !== 'TypeError'
@@ -249,6 +253,7 @@ export default function Puls({ signInPath }: { signInPath: string }) {
       open('connect')
       return
     }
+    if(k.trim()){resumeGarmin();cooldown.current=0}
     working.current = true
     progress('Garmin wordt bijgewerkt…')
     try {
@@ -258,9 +263,9 @@ export default function Puls({ signInPath }: { signInPath: string }) {
       const result = await readLiveSync(response,end,d=>{if(live && key===session.current)showBattery(d)})
       setExpired(false)
       session.current = key
-      lastAuto.current=Date.now()
-      cooldown.current=0
-      issue('')
+      lastAuto.current=queue.current.timestamp()
+      cooldown.current=warningPause(result)
+      issue(cooldown.current?pauseLabel(cooldown.current):'')
       linked(true)
       if (k.trim()) {
         await forget().catch(() => {})
@@ -309,6 +314,8 @@ export default function Puls({ signInPath }: { signInPath: string }) {
   async function disconnect() {
     if (working.current) return
     await forget().catch(() => noStorage(true))
+    clearTicket()
+    cooldown.current=0
     session.current = ''
     linked(false)
     toast('Koppeling op dit toestel verwijderd.')
@@ -316,7 +323,7 @@ export default function Puls({ signInPath }: { signInPath: string }) {
   async function syncNight() {
     if (working.current) return
     if (!session.current) return open('connect')
-    if (Date.now()<cooldown.current) return toast('Garmin vraagt even te wachten.')
+    if (queue.current.paused(cooldown.current)) return toast('Garmin vraagt even te wachten.')
     if (fetchingNight.current===date) return toast('Puls haalt deze nacht al op.')
     working.current = true
     progress('Slaapgegevens ophalen…')
@@ -324,7 +331,7 @@ export default function Puls({ signInPath }: { signInPath: string }) {
       const res = await remote(session.current, date, 1, undefined, undefined, 'sleep')
       const {days} = await res.json() as {days: Data['days']}
       setExpired(false)
-      const now=Date.now()
+      const now=queue.current.timestamp()
       set(s => ({ ...s, real: combine(s.real, {days, acts: []}),
         ledger:{...s.ledger,sleep:{...s.ledger?.sleep,[date]:now}} }))
       if (days.length) {
@@ -366,10 +373,15 @@ export default function Puls({ signInPath }: { signInPath: string }) {
   const queue=useRef(new RefreshQueue())
   const [syncIssue,issue]=useState('')
   const [pending,setPending]=useState('')
+  function warningPause({warnings,retryInSeconds}:{warnings:string[];retryInSeconds?:number}){
+    if(warnings.includes('toegang onderbroken')){clearTicket();return noteLimit(-1)}
+    if(retryInSeconds!=null||warnings.includes('Garmin-limiet bereikt'))return noteLimit(retryInSeconds)
+    return 0
+  }
   function throttle(err:unknown) {
-    if(err instanceof GarminError && (err.status===429 || err.status===403)){
-      cooldown.current=Date.now()+(err.status===429?180000:600000)
-      issue(err.status===429?'Garmin vraagt minstens 3 minuten pauze.':'Controleer je Garmin-sleutel.')
+    if(err instanceof GarminError && err.until){
+      cooldown.current=err.until
+      issue(err.status===403?'Controleer je Garmin-sleutel en verbind opnieuw.':pauseLabel(err.until))
     }
   }
   async function refreshLive(manual=false){
@@ -379,7 +391,7 @@ export default function Puls({ signInPath }: { signInPath: string }) {
       if(manual&&!working.current)toast(syncIssue||'Garmin vraagt even te wachten.')
       return
     }
-    lastAuto.current=Date.now()
+    lastAuto.current=queue.current.timestamp()
     const end=isToday()
     if(today!==end){dayChange(end);if(date===today)dateChange(end)}
     if(manual && page==='Vandaag' && !panel && date!==end)dateChange(end)
@@ -391,17 +403,17 @@ export default function Puls({ signInPath }: { signInPath: string }) {
       const wanted=selectParts(cached,true).filter(p=>!['night','hrv','age'].includes(p)||!cached?.sleep||
         Date.now()-(state.ledger?.sleep?.[end]??0)>3*3600000)
       const res=await remote(key,end,1,undefined,undefined,'delta',wanted,true)
-      const {data:patchData,warnings}=await readLiveSync(res,end,d=>{
+      const {data:patchData,warnings,retryInSeconds}=await readLiveSync(res,end,d=>{
         if(key===session.current)showBattery(d)
       })
       if(key!==session.current)return
       const measured=patchData.days.find(d=>d.date===end)
       const now=Date.now()
       const prev=last && Number.isFinite(Date.parse(last))?iso(new Date(last)):end
-      const limited=warnings.includes('Garmin-limiet bereikt')||warnings.includes('toegang onderbroken')
-      if(limited)cooldown.current=now+180000
+      const limited=warningPause({warnings,retryInSeconds})
+      if(limited)cooldown.current=limited
       const problems=warnings.filter(w=>!['weging','vocht','zuurstof','HRV','fitnessleeftijd','nachtdetails'].includes(w))
-      const message=limited?'Garmin vraagt een pauze.':problems.length?'Onvolledig · '+problems.join(', '):
+      const message=limited?pauseLabel(limited):problems.length?'Onvolledig · '+problems.join(', '):
         !measured?'Vandaag nog geen metingen ontvangen.':!measured.battery?'Geen nieuwe Body Battery ontvangen.':''
       issue(message)
       set(s=>{
@@ -509,13 +521,12 @@ export default function Puls({ signInPath }: { signInPath: string }) {
         if(job.parts.includes('night'))fetchingNight.current=job.date
         nextDayCheck.current=Date.now()+(job.kind==='night'?5000:15000)
         const res=await remote(key,job.date,1,undefined,undefined,'delta',job.parts)
-        const {data:d,warnings}=await res.json() as {data:Data;warnings:string[]}
+        const {data:d,warnings,retryInSeconds}=await res.json() as {data:Data;warnings:string[];retryInSeconds?:number}
         if(key!==session.current)return
         const now=Date.now()
         if(warnings.some(w=>['activiteiten','laatste dag','dagoverzicht'].includes(w)))nextDayCheck.current=now+600000
-        if(warnings.includes('Garmin-limiet bereikt')||warnings.includes('toegang onderbroken')){
-          cooldown.current=now+180000;issue('Garmin vraagt een pauze.');return
-        }
+        const until=warningPause({warnings,retryInSeconds})
+        if(until){cooldown.current=until;issue(pauseLabel(until));return}
         set(s=>{
           const l=s.ledger??{}
           const checked=job.kind==='night'?l.checked:{...l.checked,[job.date]:now}
@@ -536,7 +547,7 @@ export default function Puls({ signInPath }: { signInPath: string }) {
     const first=setTimeout(()=>void work(),panel?.panel==='activity'?300:2000)
     const loop=setInterval(()=>void work(),5200)
     return ()=>{clearTimeout(first);clearInterval(loop)}
-  },[ready,connected,demo,expired,panel?.id,date,page,section])
+  },[ready,connected,demo,expired,panel?.panel,panel?.id,date,page,section])
   function edit(a: Activity) {
     set((s) => ({ ...s, real: { ...s.real, acts: s.real.acts.map((old) => (old.id === a.id ? a : old)) } }))
   }
@@ -550,13 +561,15 @@ export default function Puls({ signInPath }: { signInPath: string }) {
     // Keep old activities. Only an explicit reset clears legacy local drafts.
     for(const key of ['puls-draft','puls-cirqa'])void storeLocal(key).catch(()=>noStorage(true))
     try{localStorage.removeItem('puls.maps.browser.v1')}catch{}
+    clearClimbConsent()
     cloud.detach()
     void disconnect()
-    set(freshState())
+    set({ ...freshState(),epoch:crypto.randomUUID() })
     dateChange(today)
     go('Vandaag')
   }
   function switchDemo(b: boolean) {
+    clearClimbConsent()
     patch({ demo: b })
     dateChange(today)
     go(page === 'Trends' ? 'Trends' : 'Vandaag')
@@ -567,7 +580,7 @@ export default function Puls({ signInPath }: { signInPath: string }) {
     document.documentElement.lang=locale
     ;(async () => {
       try {
-        const st = await read<Saved>('data')
+        const st = await (await book(()=>explainOpening('blocked'))).read()
         if (st) set(st)
         try {
           const key = await recall()
@@ -576,19 +589,24 @@ export default function Puls({ signInPath }: { signInPath: string }) {
             linked(true)
           }
         } catch {
-          await forget()
           toast('Koppel Garmin opnieuw op dit toestel.')
         }
       } catch {
-        noStorage(true)
-      } finally {
+        explainOpening('failed')
+        return
+      }
+      {
         const now = isToday()
         dayChange(now)
         const target = new URLSearchParams(location.search).get('view')
+        if(target==='klimtest'||location.hash.startsWith('#/klimtest/')){setPage('Activiteiten');setStack([{panel:'klimtest'}])}
+        if(target==='nieuw')setStack([{panel:'lab'}])
+        if(target==='achtergrond')setStack([{panel:'settings'}])
+        if(target==='bestanden')setStack([{panel:'connect',id:'files'}])
         if (target === 'herstel') setPage('Herstel')
         if (target === 'doelen') setPage('Doelen')
         const tab = healthTabs.find(t => t.toLowerCase() === target)
-        if (tab && !['Gewoontes','Gevoel'].includes(tab)) { setSection(tab); setPage('Herstel') }
+        if (tab) { setSection(tab); setPage('Herstel') }
         if (target === 'opslag') setStack([{panel:'cloud'}])
         if (target === 'bronnen') setStack([{panel:'sources'}])
         if (target === 'conditie') {setConditionShortcut(true); setPage('Trends')}
@@ -602,9 +620,59 @@ export default function Puls({ signInPath }: { signInPath: string }) {
       }
     })()
   }, [])
-  useEffect(() => {
-    if (ready && !hidden) save(state).catch(() => noStorage(true))
-  }, [state, ready, hidden])
+  const pendingWrites=useRef(0)
+  const bus=useRef<BroadcastChannel|null>(null)
+  const tracks=useMemo(()=>demo&&panel?.panel!=='cloud'?[]:requiredTracks(real.acts,panel?.panel,panel?.id),[demo,real.acts,panel])
+  const [failedTracks,failTrack]=useState<string[]>()
+  const unavailable=failedTracks===tracks
+  const refreshDue=useRef(false)
+  const reread=useEffectEvent(async(force=false)=>{
+    if(!ready||hidden)return
+    if(pendingWrites.current||working.current||cloud.active){refreshDue.current=true;reloadNeeded.current||=force;return}
+    refreshDue.current=false
+    reloadNeeded.current=false
+    try{
+      const db=await book()
+      if(!force&&!await db.changed())return
+      const result=await db.read(()=>pendingWrites.current===0)
+      if(!result&&pendingWrites.current){refreshDue.current=true;reloadNeeded.current||=force}
+      if(result&&!pendingWrites.current){set(result);toast(force?new TabConflict().message:'Wijzigingen uit een ander venster geladen.')}
+    }catch{noStorage(true)}
+  })
+  useEffect(()=>{
+    if(!ready)return
+    const refresh=()=>void reread()
+    const channel=typeof BroadcastChannel!=='undefined'?new BroadcastChannel('cadans-private-v2'):null
+    bus.current=channel
+    channel?.addEventListener('message',refresh)
+    window.addEventListener('focus',refresh)
+    return ()=>{channel?.close();bus.current=null;window.removeEventListener('focus',refresh)}
+  },[ready])
+  const reloadNeeded=useRef(false)
+  useEffect(()=>{
+    if(!busy&&!cloud.active&&!loadingArchive&&refreshDue.current)void reread(reloadNeeded.current)
+  },[busy,cloud.active,loadingArchive])
+  useEffect(()=>{
+    if(!ready||hidden)return
+    pendingWrites.current++
+    void book().then(db=>db.save(state)).then(result=>{
+      if(result.written)bus.current?.postMessage(result.revision)
+      if(result.review)reloadNeeded.current=true
+    }).catch(err=>{
+      if(err instanceof TabConflict)reloadNeeded.current=true
+      else noStorage(true)
+    }).finally(()=>{
+      if(--pendingWrites.current===0&&(reloadNeeded.current||refreshDue.current))void reread(reloadNeeded.current)
+    })
+  },[state,ready,hidden])
+  useEffect(()=>{
+    if(!tracks.length)return
+    let cancelled=false
+    void book().then(db=>db.paths(tracks)).then(paths=>{
+      if(!cancelled)set(s=>({...s,real:hydrate(s.real,paths)}))
+    }).catch(e=>{if(!cancelled){failTrack(tracks);if(e instanceof TabConflict)void reread(true)}})
+    return ()=>{cancelled=true}
+  },[tracks])
   const syncOnWake = useEffectEvent((reason:'start'|'return'|'timer'|'retry')=>{
     if(document.hidden)return
     const current=isToday()
@@ -620,14 +688,16 @@ export default function Puls({ signInPath }: { signInPath: string }) {
   })
   useEffect(()=>{
     if(!ready)return
-    if(demo || !connected)queue.current.pending=false
-    syncOnWake('start')
+    if(demo || !connected)queue.current.clear()
+    const start=window.setTimeout(()=>syncOnWake('start'),0)
     const stop=watchReturns(window,document,()=>syncOnWake('return'))
     const timer=window.setInterval(()=>syncOnWake('timer'),60000)
-    return ()=>{clearInterval(timer);stop()}
+    return ()=>{clearTimeout(start);clearInterval(timer);stop()}
   },[ready,demo,connected])
   useEffect(()=>{
-    if(ready && !busy && !expired)syncOnWake('retry')
+    if(!ready||busy||expired||!queue.current.pending)return
+    const retry=window.setTimeout(()=>syncOnWake('retry'),0)
+    return ()=>clearTimeout(retry)
   },[ready,busy,expired])
   useEffect(() => {
     if (!info) return
@@ -690,6 +760,14 @@ export default function Puls({ signInPath }: { signInPath: string }) {
     pin: (favoriteKeys) => patch({ favoriteKeys }),
     hidden,
   }
+  if(!ready && opening!=='loading')return (
+    <main className="inset stack" role="alert" style={{maxWidth:460,margin:'12vh auto'}}>
+      <h2>Puls v26</h2>
+      <p>{opening==='blocked'?'Sluit de andere vensters van Puls op dit toestel. De update gaat daarna automatisch verder.':
+        'Je lokale gegevens konden niet worden geopend. Wis je browsergegevens niet. Controleer de vrije opslagruimte en probeer opnieuw.'}</p>
+      {opening==='failed'&&<button className="btn" onClick={()=>location.reload()}>Opnieuw proberen</button>}
+    </main>
+  )
   if (!ready)
     return (
       <div className="loader launch">
@@ -788,14 +866,15 @@ export default function Puls({ signInPath }: { signInPath: string }) {
           <button onClick={() => open('cloud')}>
             <Database size={16}/> {cloud.enabled ? cloud.dirty ? 'Opslag in afwachting' : 'Opslag online' : 'Online opslag'}
           </button>
+          <button onClick={() => open('lab')}>Wat is nieuw?</button>
           <button onClick={() => open('settings')}>
-            <Settings size={16} /> Instellingen · Puls v25
+            <Settings size={16} /> Instellingen · Puls v26
           </button>
         </footer>
       </main>
       {panel && (
         <Dialog activity={panel.panel==='activity'} back={stack.length > 1} close={close} dismiss={clearModal} key={stack.length+':'+panel.panel+':'+(panel.id??'')}>
-          <PanelView view={panel} />
+          {tracks.length? <p role="status">{unavailable?'Het spoor kon niet worden geladen. Sluit dit venster en probeer opnieuw.':'Meetpunten laden…'}</p>:<PanelView view={panel} />}
           {expired && !busy && (panel.panel === 'connect' || panel.panel === 'activity' || panel.panel === 'cloud') && signIn}
           {!loadingArchive && (busy || info) && (
             <div className="flash" role="status">

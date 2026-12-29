@@ -3,7 +3,7 @@ import {useChoice} from './choice'
 import { bandPosition } from './overview'
 import { HealthLinks } from './quick-links'
 import { useEffect, useState } from 'react'
-import { Activity, HeartPulse, Fingerprint, FileDown, Thermometer, Wind, RefreshCw, MoonStar, HeartHandshake } from 'lucide-react'
+import { Activity, Fingerprint, FileDown, Thermometer, Wind, RefreshCw, MoonStar } from 'lucide-react'
 import { useApp } from './context'
 import { daysFor,delta,label,metricLabels,number,shift,show } from './core'
 import { fitnessAge,longevity,minutes,vitals } from './guidance'
@@ -92,7 +92,7 @@ export function Monitor(){
         <p className="caption">{checked===0?'Je persoonlijke bereik verschijnt per meting na 14 eerdere meetdagen.':n===0?'Alle vergelijkbare metingen vallen binnen je persoonlijke bereik.':
           n+' van de '+checked+' vergelijkbare metingen vallen buiten je gebruikelijke bereik.'}</p>
         <HealthLinks items={['Coach','Slaap','Energie']}/>
-        <small>De stip is je dagwaarde. De gekleurde strook omvat de middelste 80% van je eigen waarden uit de 28 dagen hiervoor. Het is geen medische norm. Huidtemperatuur is een verschil ten opzichte van je Garmin-referentie.</small>
+        <small>De stip is je dagwaarde. De gekleurde strook omvat het robuuste bereik rond de mediaan van je 28 vorige dagen. Handmatig ingevulde huidtemperatuur blijft apart. Het is geen medische norm. Huidtemperatuur is een verschil ten opzichte van je Garmin-referentie.</small>
         <div className="row wrap">
           <button className="link" onClick={()=>go('Herstel','Temperatuur')}><Thermometer size={17}/>Temperatuur</button>
           <button className="link" onClick={()=>go('Herstel','Leeftijd')}><Fingerprint size={17}/>Fitnessleeftijd</button>
@@ -121,7 +121,7 @@ export function Monitor(){
 }
 
 export function AgePanel(){
-  const {data,day,date,saveHealth,demo,busy,request,connected,open,go}=useApp()
+  const {data,date,demo,busy,request,connected,open,go}=useApp()
   const [n,setN]=useChoice('monitor.period',30)
   const days=daysFor(data,date,180)
   const known=days.filter(d=>fitnessAge(d)!=null),last=known.at(-1),first=known[0]

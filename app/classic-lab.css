@@ -1,0 +1,36 @@
+.labScene{margin-block:12px}
+.stadium:has(.seasonArt){background-image:none;background-color:#314a76}
+.stadium .seasonArt{position:absolute;inset:0;background:var(--evening) center / 100% 100% no-repeat}
+.stadium:has(.seasonArt):before{content:none}
+.stadium:has(.seasonArt):after{background:linear-gradient(to bottom,#0b213aae,#172d5457 34%,transparent 57%)}
+.scenery:has(.seasonArt){--aux:#f8feff}
+.scenery:has(.seasonArt) :is(h1,.dayPicker){text-shadow:0 1px 5px #0513299c}
+[data-theme=light] .stadium .seasonArt{background-image:var(--day)}
+[data-theme=light] .stadium:has(.seasonArt){background-color:#deefff}
+[data-theme=light] .stadium:has(.seasonArt):after{background:linear-gradient(to bottom,#f2fbffe0,#ecf9ffc7 23%,#f2fbff33 43%,transparent 59%)}
+[data-theme=light] .scenery:has(.seasonArt){--hero:#0a233c;--aux:#153853}
+[data-theme=light] .scenery:has(.seasonArt) :is(h1,.dayPicker){text-shadow:0 1px 4px #fff}
+@media(max-width:800px){
+ [data-theme=light] .homeHeader:has(+ main .seasonArt):not(:has(+ main > .alert,+ main > .pulsCloudLink)){--hero:#0b2941;background:#e8f5ff}
+ [data-theme=light] .homeHeader:has(+ main .seasonArt) .logo,[data-theme=light] .homeHeader:has(+ main .seasonArt) .logo svg{color:#0a3453}
+ [data-theme=light] .homeHeader:has(+ main .seasonArt) .themeToggle{color:#0e3250;background:#ffffffa8;border-color:#15385333}
+ [data-theme=dark] .homeHeader:has(+ main .seasonArt):not(:has(+ main > .alert,+ main > .pulsCloudLink)){background:#182f4a}
+}
+@media(prefers-reduced-motion:no-preference){
+ .seasonArt{animation:slowScene 30s ease-in-out alternate infinite;transform-origin:50% 63%}
+ @keyframes slowScene{from{transform:scale(1)}to{transform:scale(1.05) translateX(.7%)}}
+ body:has(dialog[open]) .seasonArt{animation-play-state:paused}
+}
+.ascentMap{display:block;width:100%;height:auto;background:var(--inset);border-radius:12px;margin:10px 0}
+.climbCard h4{overflow-wrap:anywhere;max-width:100%}
+.climbMapOptions input{width:18px;height:18px;flex-shrink:0;accent-color:var(--green)}
+.climbMapOptions .inline{align-items:flex-start}
+.climbMapOptions{position:static;min-width:0}
+.climbMapOptions .btn{width:100%;height:auto;min-height:44px}
+.cyclingClimbs .mapCredit a{color:inherit;text-decoration:underline}
+.labRunLine{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;align-items:center;font-variant-numeric:tabular-nums;padding:9px 0;border-bottom:1px solid var(--line);font-size:.92rem}
+.labRunLine>*+*{text-align:right}
+.labRunLine:last-child{border:0}
+.labChecks{display:flex;gap:6px;justify-content:space-between}
+.labChecks button{flex:1;min-width:36px;border-radius:12px;min-height:42px;border:1px solid var(--line);font-weight:650}
+.labChecks button[aria-pressed=true]{background:var(--mint);color:#08261d}

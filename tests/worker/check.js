@@ -19,7 +19,7 @@ function sync(key, file, cursor, metric, live=false) {
 }
 const applicationTest = {
   async test() {
-    // No DB/secrets in this isolated worker. Verify the compiled route fails closed.
+    // No DB or owner account in this isolated worker. Verify the compiled route fails closed.
     const request = (headers) => new Request(origin + '/api/cloud', {
       method:'POST', headers:{origin, 'content-type':'application/json', 'x-puls':'database', ...headers},
       body: JSON.stringify({action:'status'}),
@@ -28,6 +28,18 @@ const applicationTest = {
     const missing = await storage(request({'oai-authenticated-user-id':'test'}))
     assert.equal(missing.status, 503)
     assert.equal((await missing.json()).code, 'setup')
+    const session=crypto.randomUUID()
+    const fetchSteps=auth=>POST(new Request(origin+'/api/garmin',{
+      method:'POST',headers:{origin,'content-type':'application/json','x-cadans':'sync',
+        'x-puls-session':session,'oai-authenticated-user-id':'test-only'},
+      body:JSON.stringify({date:'2026-12-19',days:1,metric:'sleep',...auth})
+    }))
+    const grant=await fetchSteps({key:'fixture-normal'})
+    const ticket=grant.headers.get('X-Puls-Ticket')
+    assert.ok(ticket&&!ticket.includes('fixture-bearer'))
+    const second=await fetchSteps({ticket})
+    assert.equal(second.status,200)
+    assert.equal((await second.json()).days[0].sleepStart,1410)
     const ok = await sync('fixture-normal')
     assert.equal(ok.status, 200)
     const result = await ok.json()

@@ -39,8 +39,8 @@ export function demoCycling(points:Sample[]){
     speeds.push(v);seconds.push(seconds[i-1]+Math.max(.05,3.6*p.step/v))
   }
   const ratio=points.at(-1)!.sec/seconds.at(-1)!
-  return terrain.map(({step,...p},i)=>{
+  return terrain.map(({alt},i)=>{
     const sec=seconds[i]*ratio,steady=sec>=600&&sec<=1800
-    return {...p,sec,speed:speeds[i]/ratio,...(steady?{power:195+Math.sin(sec/60)*5,hr:136+(sec-600)/220}: {})}
+    return {...dense[i],alt,sec,speed:speeds[i]/ratio,...(steady?{power:195+Math.sin(sec/60)*5,hr:136+(sec-600)/220}: {})}
   })
 }

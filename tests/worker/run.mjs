@@ -38,6 +38,7 @@ const config :Workerd.Config = (
   services = [
    (name = "cadans", worker = (
       compatibilityDate = ${date}, compatibilityFlags = ${flags},
+      bindings = [(name = "PULS_SEAL", text = "${Buffer.alloc(32,7).toString('base64')}")],
       modules = [
         (name = "check.js", esModule = embed "check.js"),
         ${[...modules].map(file => '(name = "' + file + '", esModule = embed "' + file + '")').join(',\n        ')}

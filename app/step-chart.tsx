@@ -263,7 +263,7 @@ export function StepWeek({ detailed = false, anchor, onPick }: WeekProps) {
     <div className="stepHeadline">
       <div><small>{l('Weektotaal', 'Week total', 'Wochensumme', 'Total de la semaine')}</small>
         <b>{number(total)}</b></div>
-      <div><small>{l('Gem. per dag', 'Daily average', 'Ø pro Tag', 'Moy. par jour')}</small>
+      <div><small>{l('Gem. volledige dagen', 'Full days avg.', 'Ø volle Tage', 'Moy. jours entiers')}</small>
         <b>{number(average)}</b></div>
       <div><small>{l('Gemeten dagen', 'Days recorded', 'Tage erfasst', 'Jours mesurés')}</small>
         <b>{measured}/7</b></div>

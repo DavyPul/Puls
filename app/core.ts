@@ -63,7 +63,7 @@ export type DailyExtras = {
   stressCurve?: (number | null)[]
   stressHigh?: number
 }
-export type Day = DailyExtras & Partial<Record<Key, number>> & {
+export type Day = DailyExtras & {labCheck?:number} & Partial<Record<Key, number>> & {
   date: string
   sleepStart?: number
   sleepEnd?: number
@@ -91,7 +91,11 @@ export type Sample = {
   x?: number
   y?: number
 }
+export type ClimbLabel={name:string;path:{x:number;y:number}[]}
+export const deferred=Symbol("saved-track")
 export type Activity = {
+  [deferred]?:true|Blob
+  labClimbs?:Record<string,ClimbLabel>
   stepsInHour?:number
   startMs?:number
   weather?:{temp?:number;wind?:number;direction?:number;condition?:string}
@@ -344,6 +348,8 @@ export function combine(original: Data, inc: Data) {
         sec: a.sec || old.sec,
         name: (!a.garminId && old.garminId) || a.name === a.sport + ' · ' + a.clock ? old.name : a.name,
       }
+      if(a[deferred] instanceof Blob){delete acts[i].points;acts[i][deferred]=a[deferred]}
+      if(a.points)delete acts[i][deferred]
     }
   }
   return { days: [...days.values()].sort((a, b) => a.date.localeCompare(b.date)), acts: sortActs(acts) }

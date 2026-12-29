@@ -28,7 +28,8 @@ test('signal compares only with previous 28 days and insufficient history stays 
   assert.equal(check(60,50,80,13).level,-1)
   assert.equal(check(60,50).level,0)
   assert.equal(check(49,50).level,1)
-  assert.equal(check(49,56).level,2)
+  assert.equal(check(54,52).level,2)
+  assert.equal(check(49,56).level,3)
   assert.equal(check(40,59).level,3)
   assert.equal(check(60,50).rows[0].mean,60)
 })
@@ -85,7 +86,7 @@ test('FIT timer stops survive thinning and pause the marker while elapsed time a
   assert.ok(replay.position(305/370).fraction>0)
 })
 test('GPS jitter at rest and missing GPS are different',()=>{
-  const p=points.map((v,i)=>({...v}))
+  const p=points.map(v=>({...v}))
   p[4]={...p[3],sec:40,speed:0,y:p[3].y!+.00004}
   p[3].speed=0
   const replay=routeReplay(route(p)!,true)

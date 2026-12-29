@@ -6,19 +6,22 @@ const vitalKeys=['hrv','rest','breath','ox','temp','stress'] as const
 const positive = (v?:number) => v!=null && v>0 && Number.isFinite(v) ? v : undefined
 export const minutes = (m?:number) => m==null?'–':dur(m*60)
 const goalFor=(d:Day,pref:Pref)=>d.sleepNeed!=null&&d.sleepNeed>=240&&d.sleepNeed<=900?d.sleepNeed:Math.round(pref.sleep*60)
-export function vitals(data:Data,day:Day) {
+import {band,loadContext,measurement,signalsFor} from './reference'
+export function vitals(data:Data,day:Day){
   const prior=daysFor(data,shift(day.date,-1),28)
   return vitalKeys.map(key=>{
-    const ref=values(prior.map(d=>d[key])).sort((a,b)=>a-b)
-    const n=ref.length,v=day[key]
-    const lo=n<14?undefined:quantile(ref,.1),hi=n<14?undefined:quantile(ref,.9)
+    const {n,ref}=band(prior,key),v=measurement(day,key)
+    const lo=ref?.lo,hi=ref?.hi
     const status=v==null?'Geen meting':lo==null||hi==null?'In opbouw':v<lo?'Lager':v>hi?'Hoger':'Gebruikelijk'
-    return {key,n,v,lo,hi,status,flag:status==='Lager'||status==='Hoger',median:n>=14?quantile(ref,.5):undefined}
+    return {key,n,v,lo,hi,status,flag:status==='Lager'||status==='Hoger',median:ref?.median}
   })
 }
-export function recovery(data:Data,day:Day,pref:Pref){
-  const baselines=vitals(data,day)
-  const flag=(k:Key)=>baselines.find(x=>x.key===k)!
+export function classicRecovery(data:Data,day:Day,pref:Pref){
+  const prior=daysFor(data,shift(day.date,-1),28)
+  const flag=(k:Key)=>{
+    const ref=values(prior.map(d=>d[k])).sort((a,b)=>a-b)
+    return {v:day[k],median:ref.length>=14?quantile(ref,.5):undefined}
+  }
   const goal=Math.max(420,goalFor(day,pref))
   const f=day.feeling
   type Signal = 'sleep'|'wakeBattery'|'hrv'|'rest'|'feeling'
@@ -32,19 +35,30 @@ export function recovery(data:Data,day:Day,pref:Pref){
   }
   if(f)add('feeling','Je eigen gevoel',10*avg([f.energy,f.strength,f.legs])!,'Energie '+f.energy+' · kracht '+f.strength+' · benen '+f.legs)
   const score=parts.length>=3 ? Math.round(avg(parts.map(p=>p.score))!) : undefined
+  return {score,parts}
+}
+export function recovery(data:Data,day:Day,pref:Pref){
+  const parts=signalsFor(data,day).map(r=>({...r,name:metricLabels[r.key][0],
+    detail:show(r.key,r.value)+' · mediaan '+show(r.key,r.median)+' · '+r.n+' metingen · gewicht '+Math.round(r.weight*100)+'%'}))
+  const weight=sum(parts.map(x=>x.weight))
+  const score=parts.length>=3&&weight>=.65?Math.round(sum(parts.map(x=>x.weight*x.score))/weight):undefined
+  const load=loadContext(data,day.date)
+  const f=day.feeling,low=!!(f&&Math.min(f.energy,f.legs,f.strength)<=3)||!!(day.labCheck&&day.labCheck<=2)
+  const goal=goalFor(day,pref)
   const reminders:string[]=[]
-  if(f&&Math.min(f.legs,f.energy,f.strength)<=4)reminders.push('Je check-in wijst op weinig energie, kracht of frisse benen.')
-  if(day.sleep && day.sleep+45<=goal)reminders.push('Je sliep '+minutes(goal-day.sleep)+' korter dan je nachtelijke richttijd.')
-  if(day.wakeBattery && day.wakeBattery<=50)reminders.push('Je Body Battery begon op '+number(day.wakeBattery)+' van 100.')
-  if(flag('hrv').status==='Lager')reminders.push('Je HRV lag lager dan gewoonlijk.')
-  if(flag('rest').status==='Hoger')reminders.push('Je rusthartslag lag hoger dan gewoonlijk.')
-  const caution=reminders.length>=2 || !!(f&&Math.min(f.energy,f.legs,f.strength)<=3) || (score!=null&&score<60)
-  const light=reminders.length>0 || (score!=null&&score<80)
-  const mode=caution?'rest':score==null?'unknown':light?'easy':'usual'
-  const title={rest:'Neem gas terug',easy:'Hou het rustig',unknown:'Je herstel in beeld',usual:'Je gewone ritme'}[mode]
-  const text=reminders[0] ?? (score==null?'Herstel verschijnt vanaf drie signalen. HRV en rusthartslag tellen mee na 14 meetdagen.':
-    'Geen duidelijke reden om je gewone planning aan te passen. Kijk ook hoe de opwarming aanvoelt.')
-  return {score,parts,mode,title,text,reminders}
+  if(low)reminders.push('Je check-in wijst op weinig energie of zware benen.')
+  const short=day.sleep!=null&&day.sleep>0&&day.sleep+45<=goal
+  if(short)reminders.push('Je sliep '+minutes(goal-day.sleep!)+' korter dan je richttijd van '+minutes(goal)+'.')
+  const flags=parts.filter(p=>p.adverse>1.5)
+  for(const p of flags)if(p.key!=='sleep'||!short)reminders.push(p.name+' ligt '+(p.z>0?'hoger':'lager')+' dan je persoonlijke bereik.')
+  if(parts.some(p=>p.key==='hrv'&&p.z>1.5))reminders.push('Je HRV ligt boven je gebruikelijke bereik. Bekijk ook je slaap en je gevoel.')
+  if(load.heavy)reminders.push('Gisteren had je een lange of relatief zware training. Hoe voelen je benen vandaag?')
+  const rest=low||flags.length>=3||flags.filter(p=>p.adverse>=3).length>=2
+  const easy=short||flags.length>=2||flags.some(p=>p.adverse>=3)||load.heavy
+  const mode=rest?'rest':score==null?'unknown':easy?'easy':'usual'
+  const title={rest:'Neem gas terug',easy:'Hou het rustig',unknown:'Je basis is in opbouw',usual:'Je gewone ritme'}[mode]
+  const text=reminders[0]??(score==null?'Er zijn nog te weinig vergelijkbare nachtmetingen.':'Kijk ook hoe je je voelt bij de opwarming.')
+  return {score,parts,mode,title,text,reminders,load,weight}
 }
 
 export function sessionEffort(a:Activity,muscle=false) {

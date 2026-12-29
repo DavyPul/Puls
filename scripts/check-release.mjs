@@ -6,6 +6,14 @@ import assert from 'node:assert/strict'
 const git = (...args) => execFileSync('git', args, { maxBuffer: 8_000_000 })
 const files = git('ls-files', '--stage', '-z').toString().split('\0').filter(Boolean)
 const images = new Map([
+  ['public/day-0.webp', '9611e7618c5194a463acdb1492cf27538cac609f0f3cd0264d1bfa370967bf47'],
+  ['public/day-1.webp', '88b3a4ed57b62fccbf68211f4f3d3139e1d12fd2e2e751586970eeeb9b5257d7'],
+  ['public/day-2.webp', '42744ea31967add0a5a13f1b8e199d9c004446008679369334b5c9ce119cd893'],
+  ['public/day-3.webp', '12e495496fe8b95c1c37d92bfe71f965e12fbb7398122de3c3d424a15963d410'],
+  ['public/evening-0.webp', 'fb38d3c6b3c98c6ff1e0997d685d064d2e283b2b1e4b2011494f1c9b99e1422d'],
+  ['public/evening-1.webp', 'bce5ec60083e4ed688351e7b3f28d9c8cf568d4ceddb566d822c7feb69af5f92'],
+  ['public/evening-2.webp', '75241a28df7391cb8dab07a66469dcd059bb676547ec2571d1c5b86bdc3e8051'],
+  ['public/evening-3.webp', '1ebbb82b820e3e438ba5403b3492b57d46ba8b88bb712d775caa53e084fa546c'],
   ['docs/screenshots/activities.jpg', '57207e0d0cb85f795fbd77c3ae9d1655de38faccf3ca78fa22bd84382c57327d'],
   ['docs/screenshots/compare.jpg', '5ae60e86498230c00caa93df9b583172b9c9bc92f953efde6fb2b80b7b4aa0bc'],
   ['docs/screenshots/connect-garmin.jpg', 'bea1defcef86e1378b5c14f45d7be48aaeee1c3018c2a6641aa3e1291c2db860'],

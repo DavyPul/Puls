@@ -14,10 +14,11 @@ export function stepWeek(days: Day[], anchor: string, today: string) {
     return { day, date, steps, future }
   })
   const values = rows.flatMap(row => row.steps == null ? [] : [row.steps])
+  const completed=rows.flatMap(r=>r.date<today&&r.steps!=null?[r.steps]:[])
   const total = values.length ? values.reduce((sum, n) => sum + n, 0) : undefined
   return {
     start, end, rows, total, measured: values.length,
-    average: total == null ? undefined : total / values.length,
+    completed:completed.length,average:completed.length?completed.reduce((x,y)=>x+y,0)/completed.length:undefined,
     missing: rows.filter(r => !r.future && r.steps == null).length,
     canAdvance: end < today,
   }

@@ -8,7 +8,7 @@ Puls turns your Garmin Connect measurements and workouts into a personal health,
 
 [![Puls v24 dashboard in the light theme, showing the fictional Athlete profile and Body Battery](docs/screenshots/today.jpg)](docs/screenshots/today.jpg)
 
-*Dashboard captured in v24, light theme, built-in demo. The readings in this image are fictional. Current release: **v25**.*
+*Dashboard captured in v24, light theme, built-in demo. The readings in this image are fictional. Current release: [**v26**](CHANGELOG.md).*
 
 ## Highlights
 
@@ -24,15 +24,20 @@ Each person needs a separate private installation and their own data source. The
 
 ## Version history
 
-> **Current release: v25 — Cycling intelligence (28 December 2026).**
+> **Current release · v26 · 29 December 2026**
 >
-> New: a per-ride cycling report and automatic climb analysis, with matching previous ascents. Existing installations can update in place; no database migration or extra Garmin sync is required. [Update instructions](#update-an-existing-installation) · [Technical details](#how-the-cycling-calculations-work).
+> **New** · Named climbs with optional open maps, seasonal day and evening scenes, running splits and a short daily check-in.
+>
+> **Changed** · Recovery baselines, chart source selection, Garmin session reuse, incremental local storage and backup handling. The classic interface remains in place.
+>
+> [Changelog and upgrade notes](CHANGELOG.md) · [Update an installation](#update-an-existing-installation) · [Cycling methods](#how-the-cycling-calculations-work)
 
 The table is maintained newest first. Version numbers follow the application builds; the first public source release was v19. Earlier private development snapshots are summarized for context, not presented as downloadable public releases.
 
 | Version | What was added or improved |
 | --- | --- |
-| **v25** | **Cycling report** at the top of every bike activity; **automatic climb detection**, gradient-coloured elevation profiles, elapsed time, power, heart rate, cadence, W/kg and GPS-based comparison with previous climbs. Route comparison, first-versus-last-third power, steady-effort heart-rate drift, best 20-minute power, wind and recovery. No new storage or API calls for the analysis. |
+| [**v26**](CHANGELOG.md) | Named climbs, running splits, eight seasonal backgrounds, check-in, revised recovery and training inputs, Garmin session reuse and automatic local storage upgrade. |
+| [v25](https://github.com/DavyPul/Puls/commit/3dbfb4a11c74764e246d918b4822287c532e432d) | **Cycling report** at the top of every bike activity; **automatic climb detection**, gradient-coloured elevation profiles, elapsed time, power, heart rate, cadence, W/kg and GPS-based comparison with previous climbs. Route comparison, first-versus-last-third power, steady-effort heart-rate drift, best 20-minute power, wind and recovery. No new storage or API calls for the analysis. |
 | [v24](https://github.com/DavyPul/Puls/commit/c06c124a2eb532622d4cb9d332b67607a4f0935a) | Recover Garmin activities approved after their original date by checking a rolling seven-day activity window; preserve existing tracks and the exact health-data refresh window. |
 | v23 | Prioritize Body Battery in streamed refresh responses; refresh when returning to the app; reconcile new daily summary values with timed measurements and keep their timestamps distinct. |
 | v22 | Improve Body Battery source selection; preserve newer recorded measurements, retry the daily summary when the timeline is stale, and show data-source freshness. |
@@ -226,6 +231,8 @@ Your private Site can be opened on a phone and a computer. Each browser maintain
 
 ## Update an existing installation
 
+**Moving to v26** · The existing D1 schema is compatible. Each browser converts its local v25 snapshot in a single transaction on first open. If prompted, close other Puls windows on that device. Keep your browser data if conversion fails. See [upgrade notes](CHANGELOG.md#upgrading-from-v25).
+
 Download a backup first. Return to the Site's original conversation or select the existing Site for editing in ChatGPT. Attach the updated source ZIP or select the desired GitHub revision. Changes to the repository do not automatically update your private installation.
 
 ```text
@@ -284,6 +291,12 @@ Open **Connect → Backup and files** (Dutch: **Koppelen → Back-up en bestande
 The file importer allows 25,000,000 bytes per input, at most 160 supported ZIP entries and 45,000,000 bytes of selected uncompressed content per archive. Extract larger exports locally. Activities are merged by identifiers or by sport and start minute where appropriate. Two genuinely separate sessions starting in the same minute deserve a manual check. Export a backup before a large merge.
 
 ## Using Puls
+
+The footer link **Wat is nieuw?** (or `?view=nieuw` on your own installation) opens the v26 overview, same-day recovery comparison and five example climbs. **Settings → Achtergrond van Vandaag** offers automatic seasons, a fixed season and the original track. Light and dark themes use different photos.
+
+On a cycling activity, open a climb to review the matched name or save your own. The Paterberg, Koppenberg, Taaienberg, Oude Kwaremont and Muur van Geraardsbergen have bundled uphill reference paths. Personal rides can use optional OpenFreeMap tiles. A nearby place or road is labelled as a hint when an official climb name cannot be established.
+
+For runs, Puls integrates successive speed samples to estimate kilometre splits and continuous 1, 5 and 10 km efforts. It skips tracks with pauses, gaps over 45 seconds or a distance discrepancy over 5%. See [run-report.js](app/run-report.js).
 
 Try these features in demo mode before linking Garmin. See the [full screenshot gallery](#puls-in-demo-mode) for the corresponding screens.
 
@@ -353,9 +366,9 @@ The following rules describe what the software calculates. Device estimates and 
 | Display | Input and method | Interpretation |
 | --- | --- | --- |
 | Body Battery | Latest valid timeline sample or the daily summary from Garmin | Without evidence of a change, Puls prefers a timed sample up to an hour old. It never uses the summary retrieval time as a measurement time. |
-| Recovery coach | Sleep duration, waking energy, HRV, resting pulse and subjective check-in | At least three components are needed. See [guidance.ts](app/guidance.ts) for the scoring and training suggestions. |
-| Monitor | Per metric, the previous 28 days with at least 14 measured days | The central 80% of your own observations. Being outside this range is a prompt to review context. |
-| Daily signals | Prior mean and variability of HRV, resting pulse, respiration, temperature deviation and sleep score | Direction and minimum change thresholds differ per metric. Missing values cannot trigger a signal. |
+| Recovery coach | HRV (35%), sleep duration (25%), resting pulse (25%), respiration (10%) and temperature deviation (5%) | At least three signals and 65% of total weight. The check-in adds context. This is an experimental score. See [reference.ts](app/reference.ts) and [guidance.ts](app/guidance.ts). |
+| Monitor | The preceding 28 days, at least 14 valid observations per signal | Median ± 1.5 times the larger of a metric-specific minimum and 1.4826 times the median absolute deviation. HRV uses log values. These are personal display ranges. |
+| Daily signals | Available observations against their own prior baselines | Missing readings do not trigger flags. The old and new recovery scales can be compared on the same day. |
 | Pattern comparisons | Two groups of observations, at least eight dates per group | The difference must clear a variability margin and a minimum size. An association cannot establish cause. |
 | Condition | One consistent series of activity minutes or Garmin load | A smoothed history of logged training. Missing workouts bias the curve. |
 | VO₂max | Cycling and general series kept separate | Recorded estimates are points. A gap longer than 14 days interrupts the connecting guide. |
@@ -387,7 +400,7 @@ next = Y + (D - Y) × (1 - exp(-1 / tau))
 
 The long curve uses 42 days and the short curve uses 7 days. Starting from zero with a 60-minute ride, the first values are about 1.41 and 7.99 minutes per day. With no activity the following day they fall to about 1.38 and 6.93. A missing recording and a real rest day both contribute zero new minutes. Keep that in mind after a device change.
 
-The automatic choice compares input coverage over 126 days, falling back to older sessions if needed. A tie favours load when a positive score exists. Load and minutes remain separate units. Earlier sessions retain a decaying influence even outside the visible window. The 28-day comparison needs sufficient earlier history and checks for known missing inputs. For VO₂max, the comparison needs at least three measured days in each 28-day period.
+Automatic selection uses Garmin load when at least 90% of eligible workouts have load data and at least one value is positive. It uses minutes otherwise. The selection considers the last 126 days and falls back to older sessions if necessary. Load and minutes remain separate units. Earlier sessions retain a decaying influence even outside the visible window. The 28-day comparison needs sufficient earlier history and checks for known missing inputs. For VO₂max, the comparison needs at least three measured days in each 28-day period.
 
 ### Dates and uncertainty
 
@@ -400,9 +413,9 @@ The app prefers device-local activity times. Some UTC-only data and FIT sleep la
 | Store | Contents | How to manage it |
 | --- | --- | --- |
 | Git checkout | Source, tests with fabricated inputs, artwork, schema and migration metadata | Keep deployment settings and exports out of Git |
-| IndexedDB, `cadans-private` | Personal days, activities, profile, last sync, archive cursor and optional sync checkpoint | Export your backup before clearing site data or changing origin |
+| IndexedDB, `cadans-private` | Version 2 stores days, activities, tracks, settings, archive progress and pending sync changes separately | Export your backup before clearing site data or changing origin |
 | IndexedDB vault | Optional wrapped Garmin key, IV and non-exportable browser key | Remove the connection to forget it on this device |
-| localStorage | Language, theme and selected display preferences | Change settings or clear the relevant browser storage |
+| localStorage | Language, theme, background choice, demo labels and Garmin retry pause | Change settings or clear the relevant browser storage |
 | Optional D1 | Owner binding, encrypted content, revisions and active activity shares | Activate explicitly and manage under Storage |
 | Download folder | Exported JSON backups and PDF reports | Move them to a protected location outside your checkout |
 
@@ -410,8 +423,9 @@ The optional vault uses Web Crypto AES-GCM. The browser has both the encrypted v
 
 ### Network requests
 
-- **Garmin** receives requests from the server at the Personal API host. The browser posts your key to your own same-origin server for each sync request. The server exchanges it for an access token and fetches the requested records. It refuses to follow upstream redirects and returns private, non-cacheable responses. Review reverse-proxy and hosting logs separately. Never enable request-body logging.
+- **Garmin** receives requests from the server at the Personal API host. The first request sends your key to the same-origin server to obtain a short-lived access token. When available, a sealed visitor- and tab-bound ticket is reused in memory for up to 24 hours. Disconnecting clears the ticket. It refuses to follow upstream redirects and returns private, non-cacheable responses. Review reverse-proxy and hosting logs separately. Never enable request-body logging.
 - **Street maps** use [Leaflet](public/leaflet-LICENSE.txt) and tiles from [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). Tile requests disclose the viewed area and IP address to the provider. The full route and heart-rate file are drawn in the browser. Observe the [tile usage policy](https://operations.osmfoundation.org/policies/tiles/).
+- **Climb names** can use [OpenFreeMap](https://openfreemap.org/) vector tiles based on [OpenMapTiles](https://openmaptiles.org/) and [OpenStreetMap](https://www.openstreetmap.org/copyright). Personal rides require opt-in. The example screen requests tiles for five reference climbs. The provider receives IP and tile coordinates. The browser matches the track locally. The simplified reference lines in [roads.js](app/roads.js) are derived from OpenStreetMap data under ODbL 1.0.
 - **Weather** uses [Open-Meteo](https://open-meteo.com/) with a midpoint rounded to one decimal degree and a date range. The query omits the activity ID, full track and sensor samples. An approximate location and dates can still be sensitive.
 - **Translations** use a bundled catalogue. Some browsers may offer a downloadable local language pack for additional text. Some explanations may remain in Dutch.
 - **Cloud sync** sends selected records to the private deployment when enabled. The Garmin key, local session, archive cursor and demo dataset are outside the sync document list.
@@ -470,11 +484,15 @@ sequenceDiagram
     participant API as Site Garmin route
     participant GC as Garmin Connect
     participant Store as IndexedDB
-    App->>API: Send key and requested date range
+    App->>API: Send key or sealed ticket and requested range
     API->>API: Validate origin, visitor and input
     alt Request accepted
-        API->>GC: Exchange personal key
-        GC-->>API: Short-lived access token
+        alt Visitor and tab have a valid ticket
+            API->>API: Open ticket and check expiry
+        else Personal key supplied
+            API->>GC: Exchange personal key
+            GC-->>API: Short-lived access token
+        end
         opt Live refresh with Body Battery data
             API->>GC: Request daily summary and energy timeline
             GC-->>API: Available readings
@@ -543,7 +561,7 @@ Activation requires explicit consent. On the first connection, an empty database
 | Data model | [core.ts](app/core.ts), [records.ts](app/records.ts) | Day and activity types, merging, synthetic demo and validation |
 | Ingestion | [import.ts](app/import.ts), [garmin.ts](app/garmin.ts), [delta.ts](app/delta.ts) | Format detection, sensor normalization, missing details and refresh selection |
 | Live refresh | [live-refresh.ts](app/live-refresh.ts), [live-sync.ts](app/live-sync.ts), [body-battery.ts](app/body-battery.ts) | Foreground events, optional streamed updates and Body Battery source selection |
-| Browser state | [store.ts](app/store.ts), [choice.ts](app/choice.ts), [locale.ts](app/locale.ts) | IndexedDB, local vault, backup envelope, preferences and language |
+| Browser state | [local-records.ts](app/local-records.ts), [store.ts](app/store.ts), [choice.ts](app/choice.ts), [locale.ts](app/locale.ts) | IndexedDB, local vault, backup envelope, preferences and language |
 | Analytics | [personal.ts](app/personal.ts), [condition.ts](app/condition.ts), [insights.ts](app/insights.ts) | Comparisons, derived scale values and training curves |
 | Cycling analytics | [cycling-analysis.ts](app/cycling-analysis.ts), [cycling-detail.tsx](app/cycling-detail.tsx) | Local climb detection/matching, route and effort summaries, best 20-minute power, report rendering |
 | Timelines | [sleep-timeline.ts](app/sleep-timeline.ts), [route-data.ts](app/route-data.ts), [ride.ts](app/ride.ts) | Interval handling, playback, pauses, route comparison and weather |
@@ -616,7 +634,7 @@ npm run verify
 | Command | What it checks |
 | --- | --- |
 | `npm run typecheck` | TypeScript contracts without writing application JavaScript |
-| `npm test` | Node test runner with tsx and Europe/Brussels time, synthetic Garmin responses and in-memory SQLite |
+| `npm test` | Node test runner with tsx and Europe/Brussels time, synthetic Garmin responses, simulated IndexedDB upgrades and in-memory SQLite |
 | `npm run build` | Production Worker and client bundles |
 | `npm run test:worker` | Compiled API routes inside workerd against an isolated service fixture. Build first. |
 | `npm run verify` | Type check, tests, build and compiled Worker tests in sequence |

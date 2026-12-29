@@ -1,4 +1,5 @@
 import {
+  deferred,
   type Data,
   type Day,
   type Sample,
@@ -439,7 +440,31 @@ async function convert(bytes: Uint8Array, name: string, level = 0): Promise<Data
   if (obj?.cadans === 1) return combine(empty, backupSchema.parse(obj.data) as Data)
   return parseGarmin(obj)
 }
-export async function parseFile(f: File): Promise<Data> {
+export async function parseBackup(file:Blob,compact=true){
+  const {records}=await import('./lab-backup')
+  const result:Data={days:[],acts:[]},info:{demo?:boolean}={}
+  const ids=new Set<string>()
+  for await(const [kind,row] of records(file,info)){
+    if(info.demo)throw Error('Dit is een demo-export. Gebruik een back-up van eigen gegevens.')
+    const key=kind==='days'?row.date:row.id
+    if(ids.has(kind+key))throw Error('Dubbele dag of activiteit in de back-up.')
+    ids.add(kind+key)
+    if(kind==='days')result.days.push(row)
+    else{
+      if(compact&&row.points?.length){
+        row[deferred]=new Blob([JSON.stringify(row.points)])
+        delete row.points
+      }
+      result.acts.push(row)
+    }
+  }
+  return result
+}
+export async function parseFile(f: File,compact=false): Promise<Data> {
+  if(/\.json$/i.test(f.name)){
+    const header=await f.slice(0,200).text()
+    if(/^\s*\{\s*"(?:cadans|pulsLab|pulsLabDemo)"\s*:/.test(header))return parseBackup(f,compact)
+  }
   if (f.size > 25000000) throw Error('Maximaal 25 MB per bestand. Pak grotere ZIP-bestanden eerst uit.')
   return convert(new Uint8Array(await f.arrayBuffer()), f.name.toLowerCase())
 }

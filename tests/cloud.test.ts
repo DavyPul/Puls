@@ -294,3 +294,17 @@ test('Status and invalid writes leave all tables empty. Removal also clears acti
     assert.deepEqual(counts(),[0,0,0,0,0])
   } finally { db.close() }
 })
+
+test('Puls bewaart de check-in en eigen hellingnaam versleuteld, met behoud van het traject op een tweede toestel',async()=>{
+  const {transport,db}=database()
+  try{
+    const original=device()
+    original.real.days[0].labCheck=4
+    Object.assign(original.real.acts[0],{sport:'Fietsen',labClimbs:{0:{name:'Mijn lokale helling',path:[{x:3,y:50},{x:3.1,y:50.1}]}}})
+    await exchange(original,undefined,{activate:true,transport})
+    const content=db.prepare('SELECT content FROM puls_activities UNION ALL SELECT content FROM puls_days').all()
+    assert.doesNotMatch(JSON.stringify(content),/Mijn lokale helling|labCheck|labClimbs/)
+    const restored=await exchange(blank(),undefined,{activate:true,transport})
+    assert.deepEqual(restored.base.real,original.real)
+  }finally{db.close()}
+})

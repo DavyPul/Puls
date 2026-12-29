@@ -3,6 +3,8 @@ import { BookOpen, ExternalLink } from 'lucide-react'
 import { useApp } from './context'
 
 const studies = {
+  workload:['Wat kan een belastingsvergelijking zeggen?', 'Impellizzeri e.a. · 2020', 'Methodologische analyse', 'Een verhouding van trainingsbelastingen bewijst geen oorzakelijk verband met blessures. Puls toont een beschrijvende vergelijking met je eerdere weken.','32502973'],
+  hrvWeek:['HRV over meerdere dagen','Plews e.a. · 2014','Onderzoek bij sporters','Herhaalde metingen geven context. Het onderzoek gebruikte lnRMSSD. Puls toont afzonderlijk een eenvoudig gemiddelde van zeven volledige Garmin-nachten.','24334285'],
   nightly: ['Slaap en sport', 'Walsh e.a. · 2021', 'Expertconsensus', 'Stem je slaap af op je eigen behoefte en sportbelasting. Een algemene richtlijn levert geen exacte individuele slaaptijd op.', '33144349'],
   naps: ['Dutjes bij sporters', 'Nature and Science of Sleep · 2021', 'Systematische review', 'Een dutje kan nuttig zijn. Het tijdstip, de duur en je nachtelijke slaap spelen mee. Puls trekt dutjes niet automatisch af van je nacht.', '34194254'],
   guide: ['Trainen met HRV', 'IJERPH · 2021', 'Systematische review en meta-analyse', 'HRV kan helpen bij het afstemmen van trainingen. De beste manier om veranderingen te beoordelen blijft onzeker. De Puls-score en richttijden zijn eigen rekenregels.', '34639599'],

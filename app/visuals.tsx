@@ -23,7 +23,6 @@ import {
 } from 'lucide-react'
 import {
   type Key,
-  type Sample,
   type Sport,
   metricLabels as ml,
   number,
@@ -322,6 +321,6 @@ export function Meter({ value, max, color }: { value: number; max: number; color
 }
 export function Mark() {
   return (
-    <img width="38" height="38" src="/favicon.svg?v=19" alt="" aria-hidden/>
+    <picture style={{display:"contents"}}><source type="image/svg+xml" srcSet="/favicon.svg?v=19"/><img width="38" height="38" src="/cadans-192.png" alt="" aria-hidden/></picture>
   )
 }

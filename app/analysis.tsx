@@ -1,5 +1,6 @@
 /** @jsxImportSource ./i18n */
 import {StepWeek} from './step-chart'
+import {rollingHRV} from './reference'
 import {useChoice} from './choice'
 import {batteryPoint} from './body-battery'
 import {clockTime} from './device'
@@ -68,7 +69,7 @@ export function DataLine({ name, val, color }: { name: string; val: string; colo
 }
 const nDays = [7, 28, 84]
 export function MetricReport({ k, stepAnchor }: { k: Key, stepAnchor?: string }) {
-  const { data, date: currentDate, open, day,connected,demo,go } = useApp()
+  const { data, date: currentDate, day,connected,demo,go } = useApp()
   const [picked, setPicked] = useState(stepAnchor)
   const date = k === 'steps' && picked ? picked : currentDate
   const [i, change] = useChoice('analysis.i1',1),
@@ -98,6 +99,11 @@ export function MetricReport({ k, stepAnchor }: { k: Key, stepAnchor?: string })
         {['sleep','deep','light','rem','awake','score'].includes(k)&&
           <button className="btn quiet" onClick={()=>go('Herstel','Slaap')}><MoonStar size={17}/>Slaapritme en fasen</button>}
         {k!=='steps'&&day[k]==null&&<small className="missingTip">{missing(k,connected,demo)}</small>}
+        {k==='hrv'&&<details className="pMore"><summary>HRV · gemiddelde van 7 nachten</summary>
+          <Curve list={rollingHRV(data,date,n).map(x=>x.value)} ticks={days.map(d=>label(d.date))} color="var(--blue)" format={n=>number(n,1)+' ms'}/>
+          <small>Elke waarde vereist zeven opeenvolgende nachtmetingen. Garmin kan een eigen gemiddelde rapporteren.</small>
+          <Basis ids={['hrvWeek','hrv']}/>
+        </details>}
         {k==='hrv'&&day.hrvReadings?.length&&<div className="inset">
           <h3>HRV tijdens je slaap</h3>
           <Curve list={day.hrvReadings.map(r=>r.value)} ticks={day.hrvReadings.map(r=>clockTime(r.at))} color="var(--teal)" format={n=>number(n)+' ms'}/>
@@ -521,6 +527,11 @@ export function Trends() {
         ? dur(v)
         : number(v, [0, 6].includes(j) ? 1 : 0) + [' km', '', ' m', '', ' W', ' bpm', ' km/u'][j]
   const total = (a: Activity[], j: number) => {
+    if(j===6){
+      if(sport==='Alle sporten')return
+      const valid=a.filter(r=>r.sec>0&&r.km!=null&&r.km>0)
+      return valid.length?3600*sum(valid.map(r=>r.km))/sum(valid.map(r=>r.sec)):undefined
+    }
     const arr = a.map((r) => [r.km, r.sec, r.climb, 1, r.power, r.hr, speed(r)][j])
     return j > 3 ? avg(arr) : a.length && !values(arr).length ? undefined : sum(arr)
   }
@@ -561,7 +572,7 @@ export function Trends() {
               ))}
             </select>
           </div>
-          {current.length ? (
+          {m===6&&sport==='Alle sporten'?<Nothing text="Kies één sport om de snelheid te vergelijken."/>:current.length ? (
             <Curve
               key={m + sport + i}
               list={d.map((day) =>
@@ -579,7 +590,7 @@ export function Trends() {
           )}
           <p className="caption">
             Voorgaande {n} dagen <b>{previous.length ? form(total(previous, m), m) : '–'}</b>.{' '}
-            {m > 3
+            {m===6?'Totale afstand gedeeld door de totale tijd binnen dezelfde sport.':m > 3
               ? 'Het gemiddelde telt elke activiteit met deze meting één keer.'
               : 'Dagen zonder geregistreerde activiteit tellen als nul.'}
           </p>

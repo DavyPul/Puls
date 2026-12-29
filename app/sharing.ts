@@ -12,7 +12,7 @@ export function exposed(a:Activity,fields:number){
     date:date?a.date:undefined,clock:date?a.clock:undefined,
     hr:hr?a.hr:undefined,maxHr:hr?a.maxHr:undefined,
     power:power?a.power:undefined,climb:power?a.climb:undefined,
-    points:track?a.points?.filter(gps).map((p,i)=>defined({x:p.x,y:p.y,
+    points:track?a.points?.filter(gps).map(p=>defined({x:p.x,y:p.y,
       sec:summary?p.sec:undefined,gap:p.gap,hr:hr?p.hr:undefined})):undefined
   })
 }

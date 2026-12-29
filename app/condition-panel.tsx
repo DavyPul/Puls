@@ -16,11 +16,11 @@ const labels = ['4 weken','12 weken','26 weken','1 jaar']
 
 export function ConditionLink() {
   const {data,date,go,demo} = useApp()
-  const model = useMemo(()=>buildup(data,date,84,'Alle sporten','time'),[data,date])
+  const model = useMemo(()=>buildup(data,date,84,'Alle sporten'),[data,date])
   return <button className="condLink box" onClick={()=>go('Trends')}>
     <span className="condLinkTitle">
-      <b className="inline"><ChartNoAxesCombined size={20} color="var(--green)"/>Conditie</b>
-      <small>{demo?'Demo · ':''}Opbouw en VO₂max</small>
+      <b className="inline"><ChartNoAxesCombined size={20} color="var(--green)"/>Trainingsopbouw</b>
+      <small>{demo?'Demo · ':''}{model.priorMissing?'Onvolledige reeks':model.mode==='load'?'Garmin-belasting':'Sportminuten'}</small>
     </span>
     {model.usable>0 && <Curve mini color="var(--mint)" list={model.points.map(p=>p.slow)}/>}
     <span className="condLinkFigure">{model.usable>0 ? <>
@@ -131,6 +131,7 @@ function Training({model,sport,setSport,source,setSource,sports}:{
         <b>{model.count ? model.included+' van '+model.count+(model.count===1?' activiteit':' activiteiten')+' meegeteld' : 'Geen activiteiten in deze periode'}</b>
         <p>{mode==='time'?'Elke minuut telt even zwaar. Je lijn stijgt als je op een dag langer traint dan je gewogen gemiddelde.':
           'Puls telt de Garmin-punten van je trainingen op. Een dag met meer punten dan je gewogen gemiddelde trekt de lijn omhoog.'}</p>
+        {!source && !!sampleSize && <p>Automatisch kiest Garmin-punten vanaf 90% dekking en minstens één positieve score. Dit is een weergavekeuze van Puls. Ontbrekende punten blijven onbekend.</p>}
         {!source && mode==='time' && !!sampleSize && <p>Garmin-belasting beschikbaar bij {model.loadCount} van {sampleSize} {sampleSize===1?'activiteit':'activiteiten'} die Puls voor de bronkeuze bekijkt. Je kunt bovenaan zelf kiezen.</p>}
         {gaps && <p className="condCaution">Activiteiten zonder {mode==='time'?'duur':'belastingsscore'} zijn weggelaten. De lijn kan te laag liggen. Een oranje stip markeert zo’n dag.</p>}
         {!demo && (loadingArchive || archive?.next!=null) && <button className="link" onClick={()=>go('Activiteiten')}>Bekijk de onvolledige historiek <ChevronRight size={15}/></button>}
@@ -180,7 +181,7 @@ function OxygenPlot({stats,days}:{stats:ReturnType<typeof oxygenData>;days:strin
 }
 
 function Endurance({span,preferred}:{span:number;preferred?:Oxygen}) {
-  const {data,date,demo,open,connected,syncOxygen,busy}=useApp()
+  const {data,date,demo,connected,syncOxygen,busy}=useApp()
   const [selection,set]=useChoice<Oxygen|''>('condition.oxygen','',['','vo2','vo2General'])
   const bike=oxygenData(data.days,date,span,'vo2'), general=oxygenData(data.days,date,span,'vo2General')
   const fallback=bike.points.length>=general.points.length?'vo2':'vo2General'
@@ -250,7 +251,7 @@ export function ConditionPanel() {
 export function TrendsSummary({details}:{details:()=>void}) {
   const {data,date,open}=useApp()
   const [picked,select]=useState<number>()
-  const model=useMemo(()=>buildup(data,date,84,'Alle sporten','time'),[data,date])
+  const model=useMemo(()=>buildup(data,date,84,'Alle sporten'),[data,date])
   const index=picked??model.points.length-1, point=model.points[index]
   return <section className="detailGrid trendSummary">
     <div className="box pad stack">
@@ -259,26 +260,27 @@ export function TrendsSummary({details}:{details:()=>void}) {
         <small>12 weken</small>
       </div>
       {model.usable?<><div className="row wrap">
-        <b className="condBig">{number(point.slow,1)} <small>min/dag</small></b>
+        <b className="condBig">{number(point.slow,1)} <small>{measure(model.mode)}/dag</small></b>
         {index!==model.points.length-1?<button className="link" onClick={()=>select(undefined)}>Naar {label(date)}</button>:
           model.change!=null&&<span className="trendChange">{signed(model.change)} in 4 weken</span>}
       </div>
-      <p className="caption">Recente sportminuten wegen zwaarder mee.</p>
+      <p className="caption">{model.mode==='time'?'De trainingsduur van recente sessies':'Recente Garmin-belasting'} weegt het zwaarst mee.</p>
       <ConditionChart days={model.points.map(p=>p.date)} series={model.points.map(p=>({date:p.date,value:p.slow}))}
-        index={index} select={select} unit="min/dag" compact/>
+        index={index} select={select} unit={measure(model.mode)+"/dag"} compact/>
       <div className="row wrap">
-        <small>{label(point.date,'full')} · {point.slow==null?'Geen historiek':point.missed?'Duur ontbreekt':number(point.amount)+' min sport'}</small>
+        <small>{label(point.date,'full')} · {point.slow==null?'Geen historiek':point.missed?'Onvolledige dag':number(point.amount)+' '+measure(model.mode)}</small>
         <button className="link" onClick={details}>Analyse</button>
       </div>
-      {model.priorMissing>0&&<small>De duur van sommige trainingen ontbreekt. De curve kan daardoor te laag uitvallen.</small>}
-      {model.last&&model.last<shift(date,-6)&&<small>Laatste activiteit met duur op {label(model.last,'full')}. Controleer of alle trainingen zijn ingelezen.</small>}
-      </>:<><p>Voeg een training met een duur toe om je opbouw te zien.</p><button className="link" onClick={()=>open('connect')}>Activiteiten ophalen</button></>}
+      {model.priorMissing>0&&<small>Bij sommige trainingen ontbreekt de {model.mode==='time'?'duur':'Garmin-belasting'}. De curve kan daardoor te laag uitvallen.</small>}
+      {model.last&&model.last<shift(date,-6)&&<small>Laatste bruikbare activiteit op {label(model.last,'full')}. Controleer of alle trainingen zijn ingelezen.</small>}
+      </>:<><p>Voeg een training met duur of Garmin-belasting toe.</p><button className="link" onClick={()=>open('connect')}>Activiteiten ophalen</button></>}
     </div>
     <div className="stack">
       <div className="row wrap"><h2>VO₂max</h2><small>Afgelopen 4 weken</small></div>
       <div className="box oxygenRows">
         {(['vo2','vo2General'] as const).map(key=>{
-          const {points,difference}=oxygenData(data.days,date,28,key)
+          const {points}=oxygenData(data.days,date,28,key)
+          const difference=points.length>=2?points.at(-1)!.value-points[0].value:undefined
           const cycling=key==='vo2', Icon=sportIcons[cycling?'Fietsen':'Hardlopen'], color=cycling?'var(--blue)':'var(--orange)'
           return <button key={key} onClick={()=>open('metric',key)}>
             <Icon color={color} size={20}/><span>{cycling?'Fietsen':'Algemeen'}</span>
@@ -288,7 +290,7 @@ export function TrendsSummary({details}:{details:()=>void}) {
           </button>
         })}
       </div>
-      <small>Laatste meting in ml/kg/min. Het verschil vergelijkt de mediaan van twee periodes van 28 dagen, met minstens drie metingen per periode.</small>
+      <small>Laatste meting in ml/kg/min. Het verschil loopt van het eerste tot het laatste punt op de lijn. De vergelijking van twee medianen staat in het detailvenster.</small>
       <p className="caption">De groene lijn toont je trainingsduur als een gewogen gemiddelde met een tijdconstante van 42 dagen. Een stijging alleen bewijst nog geen conditiewinst. Volg ook de evolutie van je VO₂max.</p>
       <button className="link" onClick={details}>Sport, belasting en VO₂max vergelijken</button>
     </div>

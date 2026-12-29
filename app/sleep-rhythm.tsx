@@ -1,7 +1,6 @@
 /** @jsxImportSource ./i18n */
 import {l} from './locale'
 import {useChoice} from './choice'
-import {useState} from 'react'
 import {avg,daysFor,label,metricLabels,type Day} from './core'
 import {asTime} from './health'
 import {useApp} from './context'

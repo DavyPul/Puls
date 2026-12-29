@@ -1,3 +1,4 @@
+import {band,measurement} from './reference'
 import {
   type Data,
   type Day,
@@ -33,17 +34,17 @@ export function quantile(x: number[], p: number) {
   return x[i] + (x[Math.ceil(n)] - x[i]) * (n - i)
 }
 export function baseline(d: Day, prev: Day[], key: Key) {
-  const a = values(prev.filter((x) => x.date < d.date).map((x) => x[key])).sort((x, y) => x - y)
-  const v = d[key]
-  if (a.length < 7 || v == null) return { n: a.length, v }
-  const lo = quantile(a, 0.25),
-    hi = quantile(a, 0.75),
-    median = quantile(a, 0.5)
-  const pos = v < lo ? 'lager' : v > hi ? 'hoger' : 'binnen'
-  const bounds = [Math.min(a[0], v), Math.max(a.at(-1)!, v)]
+  const start=shift(d.date,-28)
+  const window=[...new Map(prev.filter(x=>x.date>=start&&x.date<d.date).map(x=>[x.date,x])).values()]
+  const {n,ref}=band(window,key)
+  const v=measurement(d,key)
+  if(!ref||v==null)return {n,v}
+  const {lo,hi,median}=ref
+  const pos=v<lo?'lager':v>hi?'hoger':'binnen'
+  const bounds=[Math.min(lo,v),Math.max(hi,v)]
   const place = (val: number) =>
     bounds[0] === bounds[1] ? 50 : 3 + (94 * (val - bounds[0])) / (bounds[1] - bounds[0])
-  return { n: a.length, v, ref: { median, lo, hi, pos, start: place(lo), end: place(hi), marker: place(v) } }
+  return { n, v, ref: { median, lo, hi, pos, start: place(lo), end: place(hi), marker: place(v) } }
 }
 export function signalList(data: Data, day: Day) {
   const prev = daysFor(data, shift(day.date, -1), 28)
