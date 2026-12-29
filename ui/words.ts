@@ -928,4 +928,6 @@ export const words: Record<string, [en: string, de: string, fr: string]> = {
   'Je server antwoordt niet': ['Your server does not answer', 'Dein Server antwortet nicht', 'Votre serveur ne répond pas'],
   'Een gratis server slaapt als je hem even niet gebruikt. Open hem één keer om hem te wekken en probeer het dan opnieuw.': ['A free server sleeps when you have not used it for a while. Open it once to wake it, then try again.', 'Ein kostenloser Server schläft, wenn du ihn eine Weile nicht nutzt. Öffne ihn einmal, um ihn zu wecken, und versuch es dann erneut.', 'Un serveur gratuit s’endort quand vous ne l’utilisez pas. Ouvrez-le une fois pour le réveiller, puis réessayez.'],
   'Open je server': ['Open your server', 'Server öffnen', 'Ouvrir votre serveur'],
+  'Wek je server': ['Wake your server', 'Wecke deinen Server', 'Réveillez votre serveur'],
+  'Een gratis server slaapt als je hem niet gebruikt. Open hem en wacht tot er staat dat hij wakker is.': ['A free server sleeps when you do not use it. Open it and wait until it says that it is awake.', 'Ein kostenloser Server schläft, wenn du ihn nicht nutzt. Öffne ihn und warte, bis dort steht, dass er wach ist.', 'Un serveur gratuit dort quand vous ne l’utilisez pas. Ouvrez-le et attendez qu’il indique être réveillé.'],
 }

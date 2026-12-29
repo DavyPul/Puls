@@ -85,9 +85,10 @@ To update later, ask Claude to do the same for the same artifact. Your data stay
 ### 3. Connect
 
 1. Create a key at Garmin, see [Connect your Garmin](#connect-your-garmin).
-2. Open [your connectors in Claude](https://claude.ai/customize/connectors), choose **Add → Add custom connector**, name it exactly **Puls** and paste the address that ends in `/mcp`.
-3. Claude opens a page of your own server. Paste the Garmin key there and nowhere else.
-4. Open the page Puls and press **I am connected, get everything**. Claude asks once whether the page may use the connector.
+2. Open the address of your server and wait until it says that it is awake. A sleeping server can make the next step fail.
+3. Open [your connectors in Claude](https://claude.ai/customize/connectors), choose **Add → Add custom connector**, name it exactly **Puls** and paste the address that ends in `/mcp`.
+4. Claude opens a page of your own server. Paste the Garmin key there and nowhere else.
+5. Open the page Puls and press **I am connected, get everything**. Claude asks once whether the page may use the connector.
 
 The last four weeks arrive first. A year of days and the recordings of the last two months follow quietly while the page is open. On your phone the page opens in the Claude app. Connectors belong to your account, so you do this once.
 

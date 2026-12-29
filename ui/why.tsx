@@ -70,9 +70,10 @@ export function ProblemHelp({ problem: p, onClose }: { problem: Problem; onClose
   </div>
 }
 export function ConnectSteps() {
-  const { puls } = useApp(), address = puls.host.connector
+  const { puls } = useApp(), address = puls.host.connector, home = address?.replace(/\/mcp$/, '/')
   return <ol className="steps">
     <li><div className="tight"><b>{t('Maak een sleutel bij Garmin')}</b><span className="sub">{t('Kies een geldigheid van een jaar en kopieer de sleutel.')} <a href="https://connect.garmin.com/app/settings/personalApiToken" target="_blank" rel="noopener noreferrer">{t('Open Garmin Connect')}</a></span></div></li>
+    {home && <li><div className="tight"><b>{t('Wek je server')}</b><span className="sub">{t('Een gratis server slaapt als je hem niet gebruikt. Open hem en wacht tot er staat dat hij wakker is.')} <a href={home} target="_blank" rel="noopener noreferrer">{t('Open je server')}</a></span></div></li>}
     <li><div className="tight"><b>{t('Voeg de connector toe in Claude')}</b><span className="sub">{t('Kies Add en dan Add custom connector. Geef de naam Puls en plak dit adres:')} <a href="https://claude.ai/customize/connectors" target="_blank" rel="noopener noreferrer">{t('Open je connectors')}</a></span>{address ? <><code>{address}</code><CopyButton text={() => address} label={t('Adres kopiëren')} /></> : <small>{t('Het adres van je server vind je in de handleiding op GitHub.')}</small>}</div></li>
     <li><div className="tight"><b>{t('Meld je aan en plak je sleutel')}</b><span className="sub">{t('Claude opent een pagina van je eigen server. Plak de sleutel alleen daar, nooit in een gesprek.')}</span></div></li>
   </ol>

@@ -112,8 +112,8 @@ function Start() {
     <div className="head" style={{ marginTop: 26 }}><h1>{waking ? t('Je server wordt wakker.') : working ? t('Je gegevens komen binnen.') : t('Koppel je Garmin en zie waar je staat.')}</h1><p className="lead">{waking ? t('Een gratis server slaapt als je hem even niet gebruikt. Dit duurt meestal minder dan een minuut.') : working ? t('De eerste keer duurt dat even. Laat deze pagina open.') : t('Dat duurt een paar minuten. Je slaap en je trainingen van het laatste jaar komen mee.')}</p></div>
     {!working && <div className="stack" style={{ marginTop: 26 }}>
       {state.problem && !link && <Card title={problemTitle(state.problem)}><ProblemHelp problem={state.problem} onClose={() => {}} /></Card>}
-      {claude && kind === 'connect' && <p role="alert" className="alert">{t('Claude vindt nog geen connector met de naam Puls. Kijk de stappen nog eens na.')}</p>}
       {link && claude && <ConnectSteps />}
+      {claude && kind === 'connect' && <p role="alert" className="alert" style={{ marginTop: 8 }}>{t('Claude vindt nog geen connector met de naam Puls. Kijk de stappen nog eens na.')}</p>}
       {link && <button type="button" className="btn main wide" style={{ marginTop: 8 }} onClick={() => (claude ? void puls.refresh('manual') : go('meer', { arg: 'garmin' }))}>{claude ? t('Ik heb verbonden, haal alles op') : t('Garmin koppelen')}</button>}
       <div className="row"><button type="button" className="btn grow" onClick={() => void puls.show(true)}>{t('Toon voorbeeld')}</button><button type="button" className="btn grow" onClick={() => go('meer', { arg: 'gegevens' })}>{t('Back-up inlezen')}</button></div>
       <p className="small">{claude ? t('Je sleutel gaat naar je eigen server en zit daarna versleuteld in je connector. Deze pagina en Claude zien hem niet.') : t('Je sleutel blijft versleuteld in deze browser.')}</p>
