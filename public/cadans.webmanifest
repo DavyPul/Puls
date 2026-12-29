@@ -7,8 +7,8 @@
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "theme_color": "#091215",
-  "background_color": "#091215",
+  "theme_color": "#0a111f",
+  "background_color": "#0a111f",
   "categories": [
     "sports",
     "health",
@@ -30,20 +30,20 @@
   ],
   "shortcuts": [
     {
-      "name": "Mijn herstel",
-      "url": "/?view=herstel"
+      "name": "Herstel",
+      "url": "/#herstel"
     },
     {
-      "name": "Slaapcoach",
-      "url": "/?view=slaap"
+      "name": "Energie",
+      "url": "/#energie"
     },
     {
-      "name": "Gezondheidsmonitor",
-      "url": "/?view=monitor"
+      "name": "Training",
+      "url": "/#training"
     },
     {
-      "name": "Alle activiteiten",
-      "url": "/?view=activiteiten"
+      "name": "Trends",
+      "url": "/#trends"
     }
   ]
 }
