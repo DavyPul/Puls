@@ -1,7 +1,7 @@
 import type { Data, Day } from './core'
 
 export const liveFormat = 'application/x-ndjson'
-type Result = { data: Data; warnings: string[] }
+type Result = { data: Data; warnings: string[];retryInSeconds?:number }
 
 // Send just the dashboard fields as the first line. The final line contains
 // the normal complete sync result. No second token exchange or repeat reads.

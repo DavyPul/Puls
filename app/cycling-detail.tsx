@@ -1,4 +1,6 @@
 /** @jsxImportSource ./i18n */
+import {isHeavy} from './reference'
+import {ClimbName,MapOptions,useClimbMap,MapCredit} from './climb-labels'
 import {useId,useMemo} from 'react'
 import {Activity as Pulse,Bike,Mountain,TrendingUp,Wind,Zap,Heart,Flag} from 'lucide-react'
 import {dur,label,number,delta,type Activity} from './core'
@@ -14,7 +16,7 @@ const t=(n?:number,unit='',digits=0)=>n==null?'–':number(n,digits)+(unit?' '+u
 const signed=(n:number,digits=0)=>delta(n,0,digits)
 const minsec=(s:number)=>dur(Math.round(Math.abs(s)),true)
 
-function ClimbChart({climb:c}:{climb:Climb}){
+export function ClimbChart({climb:c}:{climb:Climb}){
   const id=useId().replaceAll(':','')
   const h=c.profile.map(p=>p.alt),low=Math.floor(Math.min(...h)/5)*5,high=Math.max(low+5,Math.ceil(Math.max(...h)/5)*5)
   const x=(d:number)=>42+510*d/c.distance,y=(a:number)=>104-90*(a-low)/(high-low)
@@ -40,6 +42,7 @@ export function ClimbPanel({a}:{a:Activity}){
     const analysis=detectClimbs(a.points??[]),previous=priorRides(a,data.acts)
     return {analysis,rows:analysis.climbs.map(c=>({c,match:compareClimb(c,previous)}))}
   },[a,data.acts])
+  const maps=useClimbMap(analysis.climbs,demo,false)
   const kg=weightAt(data,a.date)?.weightKg??pref.weight
   const coverage=a.km&&a.km>0?Math.min(100,analysis.coveredMeters/(a.km*10)):undefined
   const missing=analysis.status!=='available'||coverage!=null&&coverage<60&&!rows.length
@@ -56,11 +59,11 @@ export function ClimbPanel({a}:{a:Activity}){
       <small>{l('Puls heeft een aaneengesloten hoogteprofiel nodig. Ontbrekende stukken worden niet geschat.','Puls needs a continuous elevation profile. Missing sections are not estimated.','Puls benötigt ein zusammenhängendes Höhenprofil. Fehlende Abschnitte werden nicht geschätzt.','Puls nécessite un profil continu. Les sections manquantes ne sont pas estimées.')}</small></div></div>}
     {!missing&&!rows.length&&<p>{l('Geen beklimmingen gevonden in de beschikbare gegevens die aan de detectiecriteria voldoen.','No climbs in the available data meet the detection criteria.','Keine Anstiege in den verfügbaren Daten erfüllen die Erkennungskriterien.','Aucune montée dans les données disponibles ne remplit les critères de détection.')}</p>}
     {missing&&!demo&&connected&&a.garminId&&a.detailState!=='no-gps'&&a.detailState!=='done'&&<button className="btn quiet" disabled={!!busy} onClick={()=>void syncDetail(a)}>{l('Activiteitsdetails ophalen','Fetch activity details','Aktivitätsdetails abrufen','Récupérer les détails')}</button>}
+    {rows.length>0&&<MapOptions maps={maps} demo={demo}/>}
     {rows.map(({c,match},i)=>{
       const previous=match.previous,change=previous?Math.round(c.seconds-previous.climb.seconds):undefined
       return <article className="climbCard" key={c.start}>
-        <div className="row wrap"><h4>{l('Beklimming','Climb','Anstieg','Montée')} {i+1}</h4>
-          <small>{l('Vanaf','From','Ab','À partir de')} {dur(c.start,true)}</small></div>
+        <ClimbName climb={c} i={i} activity={a} maps={maps}/>
         <div className="climbHeadline"><b>{t(c.distance/1000,'km',2)}</b><span>{t(c.grade,'%',1)}</span><span>{'+'+t(c.gain,'m')}</span></div>
         <ClimbChart climb={c}/>
         <div className="cyclingGrid">
@@ -80,6 +83,7 @@ export function ClimbPanel({a}:{a:Activity}){
         </div>:<small>{l('Nog geen vergelijkbare beklimming in je recente ritten.','No matching climb in your recent rides yet.','Noch kein vergleichbarer Anstieg in deinen jüngsten Fahrten.','Aucune montée comparable dans vos sorties récentes.')}</small>}
       </article>
     })}
+    {rows.length>0&&<MapCredit/>}
     {coverage!=null&&<small>{l('Hoogte en GPS beschikbaar voor circa','Elevation and GPS available for about','Höhe und GPS verfügbar für ca.','Altitude et GPS disponibles pour environ')} {number(coverage)}% {l('van de afstand.','of the distance.','der Strecke.','de la distance.')}</small>}
     <small>{l('Geschat uit meetpunten: minstens 250 m, 15 m netto stijging en 3% gemiddeld; korte vlakkere stukken tellen mee. Tijden bevatten stops. Vergelijking via dezelfde GPS-beklimming, maximaal 30 eerdere ritten.','Estimated from samples: at least 250 m, 15 m net gain and 3% average; short flatter sections included. Times include stops. GPS comparison uses up to 30 previous rides.','Aus Messpunkten geschätzt: mindestens 250 m, 15 m Nettoanstieg und 3% im Mittel; kurze flachere Abschnitte zählen mit. Zeiten inkl. Stopps. GPS-Vergleich mit bis zu 30 früheren Fahrten.','Estimé à partir des points : au moins 250 m, 15 m de dénivelé net et 3% en moyenne ; courts replats inclus. Temps avec arrêts. Comparaison GPS sur 30 sorties précédentes maximum.')}</small>
   </section>
@@ -124,10 +128,10 @@ export function CyclingReport({a,weather}:{a:Activity;weather?:RideWeather}){
     <ReportLine icon={Wind} name={l('Wind onderweg','Wind on route','Wind unterwegs','Vent sur le parcours')} value={windLabel}
       detail={wind?t(wind.head,'%',0)+' '+l('tegenwind','headwind','Gegenwind','vent de face')+' · '+t(wind.tail,'%',0)+' '+l('rugwind','tailwind','Rückenwind','vent arrière')+' · '+l('geschat, zie Weer onderweg','estimated, see weather','geschätzt, siehe Wetter','estimé, voir météo'):a.weather?l('Windrichting of GPS ontbreekt.','Wind direction or GPS missing.','Windrichtung oder GPS fehlt.','Direction du vent ou GPS manquant.'):l('Zie Weer onderweg voor beschikbare weerdata.','See weather for available data.','Siehe Wetter für verfügbare Daten.','Voir météo pour les données disponibles.')}
       color={wind?'var(--blue)':undefined}/>
-    <ReportLine icon={Heart} name={l('Herstel na de rit','Recovery after the ride','Erholung nach der Fahrt','Récupération après la sortie')}
+    {isHeavy(data,a)&&<ReportLine icon={Heart} name={l('Herstel na de rit','Recovery after the ride','Erholung nach der Fahrt','Récupération après la sortie')}
       value={rec.status==='seen'?l('HRV en rusthartslag weer in je bereik','HRV and resting pulse back in range','HRV und Ruhepuls wieder im Bereich','VFC et pouls au repos de retour dans la plage'):rec.status==='pending'?l('Wachten op nachtmetingen','Waiting for overnight measurements','Warten auf Nachtmessungen','En attente des mesures nocturnes'):rec.status==='interrupted'?l('Volgende training onderbreekt vergelijking','Next workout interrupts comparison','Nächstes Training unterbricht Vergleich','Séance suivante interrompt la comparaison'):rec.status==='expired'?l('Geen bevestiging binnen 7 dagen','No confirmation within 7 days','Keine Bestätigung binnen 7 Tagen','Pas de confirmation en 7 jours'):l('Persoonlijke referentie ontbreekt','Personal baseline missing','Persönliche Referenz fehlt','Référence personnelle manquante')}
       detail={rec.status==='seen'?label(rec.last.date):a.batteryChange!=null?'Body Battery '+signed(a.batteryChange)+' pt':undefined}
-      color={rec.status==='seen'?'var(--green)':undefined}/>
+      color={rec.status==='seen'?'var(--green)':undefined}/>}
     <div className="cyclingReportFoot"><small>{l('Gebaseerd op beschikbare meetpunten en maximaal 30 eerdere ritten. Vermogen en hartslag zijn schattingen uit de opgeslagen meetpunten; weg, wind en trainingsdoel beïnvloeden de uitkomst.','Based on available samples and up to 30 previous rides. Power and heart rate are estimates from stored samples; road, wind and workout goal influence results.','Aus verfügbaren Messpunkten und bis zu 30 früheren Fahrten. Leistung und Puls sind Schätzungen aus gespeicherten Messpunkten; Strecke, Wind und Trainingsziel beeinflussen das Ergebnis.','Basé sur les mesures et au maximum 30 sorties précédentes. Puissance et FC estimées à partir des points stockés ; route, vent et objectif influencent les résultats.')}</small></div>
   </section>
 }

@@ -1,3 +1,4 @@
+import {ticketBox,tokenOK,pauseSeconds} from './garmin-ticket'
 import { combine, type Data, empty, shift } from './core'
 import { parseGarmin, validDate, garminRows, liveBatterySummary } from './garmin'
 import { batteryFirst, liveFormat } from './live-sync'
@@ -14,7 +15,7 @@ const privacy = {
 function fail(status: number, message: string) {
   return Response.json({ message }, { status, headers: privacy })
 }
-const upstream = (path: string, auth: string, method = 'GET') =>
+const contact = (path: string, auth: string, method = 'GET') =>
   fetch(base + path, {
     method,
     cache:'no-store',
@@ -69,7 +70,7 @@ function unavailable(stage: Stage, status: Failure) {
 }
 // Sites controls access to the private site and supplies these identity headers.
 // A mobile webview can have an authenticated visitor without a site-specific ID.
-// This endpoint only uses the key supplied by that visitor for this request.
+// Authenticate with a supplied key or a short-lived sealed credential bound to the same visitor.
 // Never use the email field as an ID to select stored keys or health records.
 function hasSiteVisitor(headers: Headers) {
   return Boolean(
@@ -77,7 +78,7 @@ function hasSiteVisitor(headers: Headers) {
   )
 }
 
-export async function sync(request: Request) {
+export async function sync(request: Request,secret?:string) {
   const h = request.headers,
     origin = h.get('origin')
   if (
@@ -88,12 +89,14 @@ export async function sync(request: Request) {
   )
     return fail(403, 'Open Puls opnieuw in je browser.')
   if (!hasSiteVisitor(h)) return fail(401, 'Je aanmelding bij Puls is verlopen.')
-  if (Number(h.get('content-length')) > 8500) return fail(413, 'Te groot verzoek.')
-  const rawBody = await request.text()
-  if (new TextEncoder().encode(rawBody).length > 8500) return fail(413, 'Te groot verzoek.')
-  let parsed: unknown
-  try { parsed = JSON.parse(rawBody) } catch { parsed = null }
+  const limit=h.has('x-puls-session')?14000:8500
+  if (Number(h.get('content-length')) > limit) return fail(413, 'Te groot verzoek.')
+  const rawBody=await request.text().catch(()=>'')
+  if(new TextEncoder().encode(rawBody).length>limit)return fail(413, 'Te groot verzoek.')
+  let parsed:unknown
+  try{parsed=JSON.parse(rawBody)}catch{parsed=null}
   const input = parsed as {
+    ticket?:string
     key?: string
     date?: string
     days?: number
@@ -106,7 +109,7 @@ export async function sync(request: Request) {
     end = input?.date || '',
     n = Number(input?.days)
   if (
-    !/^[!-~]{8,4096}$/.test(key) ||
+    (input?.ticket!=null?(!!key||typeof input.ticket!=='string'||input.ticket.length>12000):!/^[!-~]{8,4096}$/.test(key)) ||
     typeof end !== 'string' ||
     !validDate(end) ||
     (input?.metric === 'vo2'
@@ -121,26 +124,52 @@ export async function sync(request: Request) {
         : input?.metric !== undefined || ![3, 7, 28, 84].includes(n))
   )
     return fail(400, 'Gebruik een persoonlijke API-sleutel uit Garmin Connect.')
-  if (input?.file != null && (typeof input.file !== 'string' || !/^\d{1,20}$/.test(input.file)))
-    return fail(400, 'Ongeldige activiteit.')
   const cursor = input?.cursor
   if (cursor !== undefined && (!Number.isSafeInteger(cursor) || cursor < 0 || input?.file != null))
     return fail(400, 'Ongeldig startpunt voor de historiek.')
+  if(input?.file!=null&&(typeof input.file!=='string'||!/^\d{1,20}$/.test(input.file)))
+    return fail(400, 'Ongeldige activiteit.')
   let stage: Stage = 'AUTH'
-  try {
-    const tr = await upstream(
-      '/personalapitoken-service/personal-api/personal-api-key/token',
-      'ApiKey ' + key,
-      'POST',
-    )
-    if (!tr.ok) return unavailable(stage, tr.status)
-    const raw = (await tr.text()).trim()
-    let token = raw
-    if (raw.startsWith('{') || raw.startsWith('"')) {
-      const t = JSON.parse(raw)
-      token = typeof t === 'string' ? t : t.access_token || t.accessToken || t.token
+  const headers:Record<string,string>={...privacy}
+  let delay:number|undefined
+  const upstream=async(path:string,auth:string,method='GET')=>{
+    const r=await contact(path,auth,method)
+    if(r.status===429 || (r.status>=500 && (stage==='AUTH'||r.headers.has('retry-after')))){
+      const n=await pauseSeconds(r)
+      delay=n===-1||delay===-1?-1:Math.max(n,delay??0)
     }
-    if (typeof token !== 'string' || !/^[!-~]{10,8192}$/.test(token)) return unavailable(stage, 'FORMAT')
+    return r
+  }
+  const problemResponse=(phase:Stage,code:Failure)=>{
+    const response=unavailable(phase,code)
+    if(delay!=null)response.headers.set('X-Puls-Pause',String(delay))
+    return response
+  }
+  try {
+    const box=await ticketBox(h,secret)
+    let token:string|undefined
+    if(input?.ticket!=null){
+      token=await box?.read(input.ticket)
+      if(!token)return fail(409,'De Garmin-sessie is verlopen. Start de synchronisatie opnieuw.')
+    }else{
+      const start=Date.now()
+      const tr=await upstream('/personalapitoken-service/personal-api/personal-api-key/token','ApiKey '+key,'POST')
+      if(!tr.ok)return problemResponse(stage,tr.status)
+      const raw=(await tr.text()).trim()
+      let ttl:number|undefined
+      token=raw
+      if(raw.startsWith('{')||raw.startsWith('"')){
+        const t=JSON.parse(raw)
+        token=typeof t==='string'?t:t.access_token||t.accessToken||t.token
+        if(t?.expires_in!=null)ttl=Number(t.expires_in)
+      }
+      if(!tokenOK(token)||ttl!=null&&(!Number.isFinite(ttl)||ttl<=0))return problemResponse(stage,'FORMAT')
+      const issued=await box?.issue(token,start,ttl)
+      if(issued&&issued.valid>0){
+        headers['X-Puls-Ticket']=issued.ticket
+        headers['X-Puls-Valid']=String(issued.valid)
+      }
+    }
     const auth = 'Bearer ' + token
     if (input?.file != null) {
       stage = 'FILE'
@@ -148,10 +177,10 @@ export async function sync(request: Request) {
       if (!file.ok)
         return file.status === 404
           ? fail(404, 'Voor deze activiteit is geen origineel bestand beschikbaar.')
-          : unavailable(stage, file.status)
+          : problemResponse(stage, file.status)
       if (Number(file.headers.get('content-length')) > 24000000)
         return fail(413, 'Dit bestand is te groot om hier te laden.')
-      return new Response(file.body, { headers: { ...privacy, 'Content-Type': 'application/octet-stream' } })
+      return new Response(file.body, { headers: { ...headers, 'Content-Type': 'application/octet-stream' } })
     }
     stage = 'DATA'
     const nightPath = '/sleep-service/sleep/dailySleep?date=' + end
@@ -162,31 +191,31 @@ export async function sync(request: Request) {
     }
     if (input?.metric === 'sleep') {
       const res = await upstream(nightPath, auth)
-      if (res.status===204 || res.status===404) return Response.json({days:[]}, {headers:privacy})
-      if (!res.ok) return unavailable(stage, res.status)
-      return Response.json({days:readNight(await res.json()).days}, {headers:privacy})
+      if (res.status===204 || res.status===404) return Response.json({days:[]}, {headers})
+      if (!res.ok) return problemResponse(stage, res.status)
+      return Response.json({days:readNight(await res.json()).days}, {headers})
     }
     if (input?.metric === 'steps') {
       const start = shift(end, 1 - n)
       const res = await upstream('/usersummary-service/stats/steps/daily/' + start + '/' + end, auth)
-      if (res.status === 204 || res.status === 404) return Response.json({ days: [] }, { headers: privacy })
-      if (!res.ok) return unavailable(stage, res.status)
+      if (res.status === 204 || res.status === 404) return Response.json({ days: [] }, { headers })
+      if (!res.ok) return problemResponse(stage, res.status)
       const days = parseGarmin(await res.json()).days
         .filter(d => d.date >= start && d.date <= end && stepCount(d.steps))
         .map(({date, steps}) => ({date, steps}))
-      return Response.json({ days }, { headers: privacy })
+      return Response.json({ days }, { headers })
     }
     // Fetch only the requested VO₂max history, without requesting a year of other health data.
     if (input?.metric === 'vo2') {
       const start = shift(end, 1 - n)
       const res = await upstream('/metrics-service/metrics/maxmet/daily/' + start + '/' + end, auth)
-      if (!res.ok) return unavailable(stage, res.status)
-      if (res.status === 204) return Response.json({ days: [] }, { headers: privacy })
+      if (!res.ok) return problemResponse(stage, res.status)
+      if (res.status === 204) return Response.json({ days: [] }, { headers })
       const raw = await res.json()
       const days = parseGarmin(raw).days
         .filter(d => d.date >= start && d.date <= end && (d.vo2 != null || d.vo2General != null))
         .map(({date, vo2, vo2General}) => ({date, vo2, vo2General}))
-      return Response.json({ days }, { headers: privacy })
+      return Response.json({ days }, { headers })
     }
     if (cursor !== undefined) {
       // Limit each worker request, continuing on the phone until an empty page.
@@ -200,7 +229,7 @@ export async function sync(request: Request) {
             '&excludeChildren=false',
           auth,
         )
-        if (!res.ok) return unavailable(stage, res.status)
+        if (!res.ok) return problemResponse(stage, res.status)
         if (res.status === 204) {
           next = null
           break
@@ -219,13 +248,13 @@ export async function sync(request: Request) {
               Array.isArray((raw as Record<string, unknown>)[k]),
             ))
         )
-          return unavailable(stage, 'FORMAT')
+          return problemResponse(stage, 'FORMAT')
         if (!rows.length) {
           next = null
           break
         }
         const data = parseGarmin(rows)
-        if (!data.acts.length) return unavailable(stage, 'FORMAT')
+        if (!data.acts.length) return problemResponse(stage, 'FORMAT')
         const newBatch = combine(batch, { acts: data.acts, days: [] })
         if (batch.acts.length === newBatch.acts.length)
           return fail(502, 'Garmin stuurde dezelfde activiteiten opnieuw. Je kunt later hervatten.')
@@ -233,7 +262,7 @@ export async function sync(request: Request) {
         batch = newBatch
         next += rows.length
       }
-      return Response.json({ data: batch, next, skipped }, { headers: privacy })
+      return Response.json({ data: batch, next, skipped }, { headers })
     }
     const start = shift(end, 1 - n),
       query = '?startDate=' + start + '&endDate=' + end
@@ -303,7 +332,7 @@ export async function sync(request: Request) {
     }
     const current = all.days.find(d=>d.date===end)
     if (today && current?.battery != null && wants('summary') && wants('energy') &&
-        h.get('accept') === liveFormat) return batteryFirst(current,finish,privacy)
+        h.get('accept') === liveFormat) return batteryFirst(current,finish,headers)
     return await finish()
 
     async function finish(): Promise<Response> {
@@ -366,15 +395,15 @@ export async function sync(request: Request) {
         } catch { warnings.add('fitnessleeftijd') }
       }
       if (!ok || (stopped && !(all.days.length + all.acts.length)))
-        return unavailable(stage, stopped || firstProblem || 'PROCESS')
+        return problemResponse(stage, stopped || firstProblem || 'PROCESS')
       if (stopped) warnings.add(stopped === 429 ? 'Garmin-limiet bereikt' : 'toegang onderbroken')
       if (delta) all = {
         days: all.days.filter(d=>d.date===end),
         acts: wants('activities') ? all.acts.filter(a=>a.date>=activityStart && a.date<=end) : [],
       }
-      return Response.json({ data: all, warnings: [...warnings] }, { headers: privacy })
+      return Response.json({ data: all, warnings: [...warnings],...(delay!=null?{retryInSeconds:delay}:{}) }, { headers })
     }
   } catch (error) {
-    return unavailable(stage, problem(error))
+    return problemResponse(stage, problem(error))
   }
 }

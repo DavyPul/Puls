@@ -24,7 +24,7 @@ export function documents(s?: Snapshot) {
   }
   return docs
 }
-function snapshot(docs: Map<string,Entry>, fallback: Snapshot): Snapshot {
+export function snapshot(docs: Map<string,Entry>, fallback: Snapshot): Snapshot {
   const days:Day[]=[], acts:Activity[]=[]
   for(const [k,v] of docs) {
     if(k.startsWith('d:')) days.push(v as Day)
@@ -40,7 +40,7 @@ function snapshot(docs: Map<string,Entry>, fallback: Snapshot): Snapshot {
 function fields(x:unknown): x is Record<string,unknown> {
   return !!x && typeof x==='object' && !Array.isArray(x)
 }
-function equal(a:unknown,b:unknown):boolean {
+export function equal(a:unknown,b:unknown):boolean {
   if(a===b) return true
   if(Array.isArray(a) && Array.isArray(b))
     return a.length===b.length && a.every((v,i)=>equal(v,b[i]))
@@ -71,7 +71,7 @@ function alignSamples(local:Day,remote:Day,base?:Day):[Day,Day]{
     patch.cirqa=local.cirqa.at>remote.cirqa.at?local.cirqa:remote.cirqa
   return [{...local,...patch},{...remote,...patch}]
 }
-function mergeField(base:unknown, local:unknown, remote:unknown, conflict:()=>void, choice?:Preference):unknown {
+export function mergeField(base:unknown, local:unknown, remote:unknown, conflict:()=>void, choice?:Preference):unknown {
   if(equal(remote,base)||equal(local,remote)) return local
   if(equal(local,base)) return remote
   if(fields(local) && fields(remote) && (base==null||fields(base))) {

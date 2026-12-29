@@ -73,7 +73,7 @@ export function weatherFor(a:Activity,start:number,h:Hourly){
     return {temp:h.temperature_2m[i]??undefined,wind:h.wind_speed_10m[i]??undefined,direction:h.wind_direction_10m[i]??undefined,
       rain:h.rain[i+1]??undefined,sun:h.sunshine_duration[i+1]??undefined}
   }
-  const weights=h.time.flatMap((t,i)=>{
+  const weights=h.time.flatMap(t=>{
     if(!t||t>=end||t+3600<=start)return []
     const dt=Math.min(t+3600,end)-Math.max(t,start)
     return [{dt,m:sample(Math.max(0,t-start))}]

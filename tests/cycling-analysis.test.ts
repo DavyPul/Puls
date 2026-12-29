@@ -40,7 +40,7 @@ test('short flatter portions do not split one sustained climb',()=>{
 })
 test('missing GPS, missing altitude, and isolated short runs are distinguished from flat terrain',()=>{
   assert.equal(detectClimbs(samples()).status,'missing')
-  assert.equal(detectClimbs(track(hill).map(({alt,...p})=>p)).status,'missing')
+  assert.equal(detectClimbs(track(hill).map(p=>({...p,alt:undefined}))).status,'missing')
   assert.equal(detectClimbs(track(hill,100)).status,'short')
   assert.equal(detectClimbs(track(()=>100)).status,'available')
   const broken=track(hill).map((p,i)=>({...p,gap:i%5===0}))
@@ -60,7 +60,7 @@ test('documented stops count in the elapsed climb time but not in power or heart
   near(a.speed,11.25,.4)
 })
 test('absent sensors stay absent and recorded coasting zero is valid',()=>{
-  const pts=track(hill).map(({power,hr,rpm,...p})=>({...p,power:0}))
+  const pts=track(hill).map(p=>({...p,power:0,hr:undefined,rpm:undefined}))
   const c=detectClimbs(pts).climbs[0]
   assert.equal(c.power,0);assert.equal(c.hr,undefined);assert.equal(c.rpm,undefined)
   const partial=track(hill).map((p,i)=>({...p,hr:i%3===0?140:undefined}))

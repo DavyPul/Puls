@@ -1,4 +1,4 @@
-import {combine,iso,shift,type Activity,type Data,type Day} from './core'
+import {deferred,combine,iso,shift,type Activity,type Data,type Day} from './core'
 import {hasSleepSummary} from './sleep-timeline'
 export const parts=['summary','heart','energy','oxygen','night','hrv','age','activities','water','weight','ox'] as const
 export type Part=typeof parts[number]
@@ -65,6 +65,7 @@ export function gap(data:Data,ledger:Ledger,last:string,today:string,selected:st
   }
 }
 export function hasTrack(a:Activity){
+  if(a[deferred]&&!a.points)return true
   let found=0
   for(const p of a.points??[])if(p.x!=null && p.y!=null && Math.abs(p.x)<=180 && Math.abs(p.y)<=90 && (p.x||p.y) && ++found>1)return true
   return false

@@ -1,6 +1,7 @@
 /** @jsxImportSource ./i18n */
 import { fromSummary, batteryPoint } from './body-battery'
 import { overviewLabel } from './battery-source'
+import {useScene,seasonFor} from './season'
 import { useId } from 'react'
 import { useApp } from './context'
 import { readTime } from './health'
@@ -11,7 +12,10 @@ import { batteryView } from './overview'
 
 // The race lights follow the curves of the lanes in the stadium artwork.
 export function Stadium(){
-  return <div className="stadium" aria-hidden="true">
+  const {today}=useApp()
+  const scene=seasonFor(today,useScene())
+  return <div className="stadium" data-scene={scene} aria-hidden="true">
+    {scene>=0&&<div className="seasonArt" key={scene} style={{'--day':'url(/day-'+scene+'.webp)','--evening':'url(/evening-'+scene+'.webp)'} as React.CSSProperties}/>}
     <svg viewBox="0 0 1254 1254" preserveAspectRatio="none" fill="none">
       <g className="laneLight">
         <path pathLength="100" d="M-25 907Q1322 782 729 766" />

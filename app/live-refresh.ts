@@ -38,7 +38,11 @@ export function watchReturns(win: Window, doc: Document, request: () => void) {
 // Only one foreground job can use the session at a time. Retain one pending
 // refresh through an ongoing import or a Garmin rate-limit pause.
 export class RefreshQueue {
+  constructor(private readonly clock:()=>number=Date.now){}
   pending = false
+  clear(){this.pending=false}
+  timestamp(){return this.clock()}
+  paused(until:number){return this.timestamp()<until}
   request(busy: boolean, until: number, now: number) {
     this.pending = busy || now < until
     return !this.pending

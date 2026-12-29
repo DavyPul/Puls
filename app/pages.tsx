@@ -1,5 +1,9 @@
 /** @jsxImportSource ./i18n */
-import {exportBackup} from './store'
+import {book} from './store'
+import {SeasonChoice} from './season'
+import {ClimbTest} from './climb-labels'
+import {LabTools} from './lab-tools'
+import {initial,deferred} from './core'
 import {locale} from './locale'
 import {useChoice} from './choice'
 import {ScaleForm,PatternPanel,WeekPanel} from './personal-ui'
@@ -12,8 +16,6 @@ import {
   FileUp,
   Download,
   RefreshCw,
-  Bike,
-  HeartPulse,
   Eye,
   EyeOff,
   ShieldCheck,
@@ -23,7 +25,6 @@ import {
 import { hasSleepSummary, nightImports } from './sleep-timeline'
 import { type View, useApp } from './context'
 import {
-  initial,
   type Day,
   type Data,
   type Key,
@@ -78,6 +79,8 @@ export function PanelView({ view }: { view: View }) {
   const { data, legs, reset, busy, cloud } = useApp(),
     a = data.acts.find((x) => x.id === view.id) || legs.find((x) => x.id === view.id)
   switch (view.panel) {
+    case 'klimtest': return <ClimbTest/>
+    case 'lab': return <LabTools/>
     case 'overview':
       return <OverviewMenu/>
     case 'cloud':
@@ -215,6 +218,7 @@ function Settings() {
       <h2 id="modalHeading">Mijn profiel</h2>
       <LanguagePicker/>
       <ThemeSelector />
+      <SeasonChoice/>
       <CloudLink/>
       <form
         className="stack"
@@ -307,10 +311,18 @@ function Settings() {
     </>
   )
 }
-function download(data: Data) {
-  const url = URL.createObjectURL(
-    new Blob([exportBackup(data)], { type: 'application/json' }),
-  )
+export async function exportData(data:Data,demo=false) {
+  const {backup}=await import('./lab-backup')
+  const db=data.acts.some(a=>a[deferred]===true&&!a.points)?await book():undefined
+  const rev=db?.revision()
+  return backup({...data,meta:{demo}},async(id:string,a:Data['acts'][number])=>{
+    if(a.points||!a[deferred])return a.points
+    if(a[deferred] instanceof Blob)return JSON.parse(await a[deferred].text())
+    return (await db!.paths([id],false)).get(id)
+  },async()=>{if(db&&(rev!==db.revision()||await db.changed()))throw Error('Gegevens zijn gewijzigd. Start de export opnieuw.')})
+}
+async function download(data: Data,demo=false) {
+  const url = URL.createObjectURL(await exportData(data,demo))
   const a = document.createElement('a')
   a.href = url
   a.download = 'Puls-' + iso(new Date()) + '.json'
@@ -320,7 +332,7 @@ function download(data: Data) {
   setTimeout(() => URL.revokeObjectURL(url), 4000)
 }
 function Connect({files,sleepOnly}:{files:boolean,sleepOnly:boolean}) {
-  const { archive, date, demo, connected, request, disconnect, busy, last, real, open, add, switchDemo, hidden } =
+  const { archive, date, demo, connected, request, disconnect, busy, last, real, open, add, switchDemo, hidden,cloud,toast } =
     useApp()
   const [index, show] = useState(files||sleepOnly?1:0),
     [days, period] = useState(connected ? 1 : real.acts.length ? 7 : 0),
@@ -340,12 +352,13 @@ function Connect({files,sleepOnly}:{files:boolean,sleepOnly:boolean}) {
       for (const [i, f] of files.entries()) {
         load('Lezen… ' + (i + 1) + ' / ' + files.length)
         try {
-          const d = await parseFile(f)
+          const d = await parseFile(f,!cloud.enabled)
           if (!d.days.length && !d.acts.length) failed.push(f.name)
           else combined = combine(combined, d)
         } catch (e) {
           failed.push(f.name)
           if (e instanceof Error && e.message.length < 115) reason = e.message
+          if(/\.json$/i.test(f.name)&&f.size>25000000){combined=empty;break}
         }
       }
       if(sleepOnly) combined={days:nightImports(combined.days,real.days),acts:[]}
@@ -513,7 +526,8 @@ function Connect({files,sleepOnly}:{files:boolean,sleepOnly:boolean}) {
             <p className="caption">
               Je sleutel gaat via de privéserver van Puls naar Garmin. De app bewaart hem alleen in het
               geopende tabblad, tenzij je kiest voor versleutelde opslag in deze browser. Iedereen met toegang
-              tot dit browserprofiel kan dan synchroniseren.
+              tot dit browserprofiel kan dan synchroniseren. Puls hergebruikt een versleuteld toegangsbewijs in dit tabblad
+              tot het verloopt of je de koppeling verwijdert. Alleen de eindtijd van een Garmin-pauze wordt tussen tabbladen gedeeld.
             </p>
             <details>
               <summary>Privacy en beschikbare metingen</summary>
@@ -576,7 +590,7 @@ function Connect({files,sleepOnly}:{files:boolean,sleepOnly:boolean}) {
             )}
             {sleepOnly ? <small>Maximaal 25 MB per bestand.</small> : <>
             <small>
-              Maximaal 25 MB per bestand. Pak grotere Garmin-archieven eerst uit. Gebruik CSV in km, tenzij de
+              Puls-back-ups tot 512 MiB en 60.000 records. Andere bestanden tot 25 MB. Pak grotere Garmin-archieven eerst uit. Gebruik CSV in km, tenzij de
               kolom mijlen vermeldt. Bestaande activiteiten worden op identificatie of sport en startminuut
               samengevoegd.
             </small>
@@ -602,7 +616,7 @@ function Connect({files,sleepOnly}:{files:boolean,sleepOnly:boolean}) {
               <button
                 className="btn quiet"
                 disabled={!real.acts.length && !real.days.length}
-                onClick={() => download(real)}
+                onClick={() => void download(real).catch(()=>toast('Export mislukt. Controleer je opslag en probeer opnieuw.'))}
               >
                 <Download size={18} />
                 Back-up downloaden

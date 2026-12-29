@@ -1,18 +1,19 @@
 /** @jsxImportSource ./i18n */
+import {QuickCheck} from './lab-tools'
 import {useChoice} from './choice'
 import { useState } from 'react'
-import { Sparkles, CalendarCheck, MoonStar, HeartPulse, Fingerprint, HeartHandshake, Timer, MessageCircle, Footprints, Zap, BicepsFlexed, Activity } from 'lucide-react'
+import { Sparkles, CalendarCheck, MoonStar, HeartPulse, Timer, MessageCircle, Footprints, Activity } from 'lucide-react'
 import { HealthLinks } from './quick-links'
 import { shortTime } from './overview'
 import { useApp } from './context'
 import { daysFor, dur, label, number, sports, type Sport } from './core'
-import { adaptiveWeek, minutes, recovery, sleepPlan, trainingPlan } from './guidance'
+import { classicRecovery, adaptiveWeek, minutes, recovery, sleepPlan, trainingPlan } from './guidance'
 import { ask } from './ask-puls'
 import { Curve, Meter } from './visuals'
 import { Basis } from './evidence'
 
 export function DailyCoach() {
-  const {data,date,pref,day,open,go,today}=useApp()
+  const {data,date,pref,day,go,today}=useApp()
   const r=recovery(data,day,pref)
   const [preferred,saveSport]=useChoice<Sport|''>('coach.sport','')
   const sport=preferred||undefined, change=(v?:Sport)=>saveSport(v??'')
@@ -20,12 +21,12 @@ export function DailyCoach() {
   const color=r.mode==='rest'?'var(--orange)':r.mode==='easy'?'var(--sky)':r.mode==='unknown'?'var(--muted)':'var(--mint)'
   const signals = {
     sleep:['Slaapduur',MoonStar,shortTime(day.sleep),'var(--violet)'],
-    wakeBattery:['Bij opstaan',Zap,number(day.wakeBattery)+' / 100','var(--mint)'],
+    breath:['Ademhaling',Activity,number(day.breath,1)+' /min','var(--mint)'],
     hrv:['HRV',Activity,number(day.hrv)+' ms','var(--blue)'],
     rest:['Rusthartslag',HeartPulse,number(day.rest)+' bpm','var(--rose)'],
-    feeling:['Eigen gevoel',BicepsFlexed,'','var(--orange)']
+    temp:['Huidtemperatuur',HeartPulse,number(day.temp,2)+' °C','var(--orange)']
   } as const
-  const heading = r.mode==='usual' ? 'Goed hersteld' : r.title
+  const heading = r.title
   const short = r.mode==='usual' && day.sleep && day.wakeBattery!=null ?
     'Je sliep '+shortTime(day.sleep)+'. Je Body Battery stond bij het opstaan op '+number(day.wakeBattery)+' van 100.' : r.text
   return <>
@@ -33,7 +34,7 @@ export function DailyCoach() {
       <div className="recoveryIntro">
         <div className="box pad scoreCard">
           <span className="pScore" style={{background:'conic-gradient('+color+' '+(r.score??0)+'%, var(--track) 0)'}}>
-            <span><b>{number(r.score)}</b><small>{r.score==null?r.parts.length+' / 3':'van 100'}</small></span>
+            <span><b>{number(r.score)}</b><small>{r.score==null?r.parts.length+' / 5':'van 100'}</small></span>
           </span>
           <div><h2>{heading}</h2><p>{short}</p></div>
         </div>
@@ -48,14 +49,13 @@ export function DailyCoach() {
             const [title,Icon,value,ink]=signals[part.key]
             return <div key={part.name} className="scoreLine">
               <span><Icon size={17} color={ink}/>{title}</span>
-              <span>{part.key==='feeling'?number(part.score/10,part.score%10?1:0)+' / 10':value}</span>
+              <span>{value}</span>
               <Meter max={100} value={part.score} color={ink}/>
               <b>{part.score}</b>
             </div>
           })}
         </div>}
-        <small>{r.score==null?'Voor een schatting zijn drie signalen nodig. HRV en rusthartslag tellen mee vanaf 14 eerdere meetdagen.':
-          'Puls neemt het gemiddelde van de beschikbare deelscores. Dit is een persoonlijke schatting van je herstel.'}</small>
+        <small>{r.score==null?'Vanaf drie signalen met samen minimaal 65% gewicht en 14 eerdere metingen per signaal.':'Persoonlijke indicatie van Puls. De score is een proefberekening.'}</small>
       </div>
     </div>
     <HealthLinks items={['Energie','Slaap','Monitor']}/>
@@ -65,20 +65,30 @@ export function DailyCoach() {
           <small>{date===today?'Vandaag':label(date)}</small></div>
         {r.mode==='usual'&&<p>{r.text}</p>}
         {r.reminders.slice(1).map(t=><p key={t}>{t}</p>)}
-        {r.score==null&&<small>Voor de indicatie zijn minstens drie van de vijf signalen nodig. Je hebt er nu {r.parts.length}.</small>}
+        {r.score==null&&<small>Voor de indicatie zijn minstens drie van de vijf signalen en 65% van het gewicht nodig. Je hebt er nu {r.parts.length}.</small>}
         {day.readiness!=null&&<b>Trainingsgereedheid van Garmin · {number(day.readiness)}/100</b>}
+        <QuickCheck/>
+        {day.feeling&&<small>Eigen energie {day.feeling.energy}/10 · kracht {day.feeling.strength}/10 · benen {day.feeling.legs}/10</small>}
+        <details className="pMore">
+          <summary>Belasting van de vorige 7 dagen</summary>
+          <p>{number(r.load.week.total)} Garmin-punten uit {r.load.week.sessions.length-r.load.week.missing} van {r.load.week.sessions.length} trainingen.</p>
+          <p>{r.load.change==null?'Een vergelijking vereist volledige scores en minstens drie eerdere weken met gegevens.':'Verschil met de mediaan van '+r.load.known+' eerdere weken ('+number(r.load.reference)+' punten) · '+(r.load.change>0?'+':'')+number(r.load.change,1)+'%.'}</p>
+          <p>Ervaren belasting · {number(r.load.week.rpe)} eigen eenheden uit {r.load.week.efforts} trainingen. Per training vermenigvuldigen we je inspanningsscore met de duur in minuten.</p>
+          <small>Een sessie van twee uur of een belasting in het hoogste kwartiel van minstens vijf eerdere sessies van dezelfde sport in acht weken geeft een aandachtspunt. De weekvergelijking voorspelt geen blessures.</small>
+        </details>
         <details className="pMore">
           <summary>Hoe komt de score tot stand?</summary>
           {r.parts.map(x=><div className="pPart" key={x.name}>
             <div className="row"><b>{x.name}</b><b>{x.score}</b></div>
             <Meter max={100} value={x.score} color={color}/><small>{x.detail}</small>
           </div>)}
-          <p>Alle beschikbare deelscores tellen even zwaar en gaan tot 100. Slaap is het percentage van je doel of de richttijd van Garmin, met zeven uur als ondergrens. We gebruiken je Body Battery bij opstaan en het gemiddelde van energie, kracht en benen × 10.</p>
-          <p>Na 14 meetdagen vergelijken we met je mediaan uit de voorbije 28 dagen. HRV delen we door de mediaan, bij rusthartslag delen we de mediaan door de dagwaarde. We begrenzen beide op 100%.</p>
-          <p>Onder 60 punten, bij twee aandachtspunten of bij een zelfscore tot 3 krijgt rust voorrang. Onder 80 of bij één aandachtspunt adviseren we rustig bewegen. Een korte nacht (45 minuten onder doel), ochtendenergie tot 50, een zelfscore tot 4 of een ongunstige uitschieter in HRV of rusthartslag telt mee.</p>
-          <small>Eigen vuistregels voor planning. Geen klinisch gevalideerde test of meting van je prestatievermogen. Dezelfde score kan op andere signalen steunen.</small>
+          <p>De mediaan van de vorige 28 dagen krijgt 75 punten. Per eenheid van de robuuste spreiding verschuift de deelscore met 22 punten. De spreiding is 1,4826 maal de mediane absolute afwijking, met een ondergrens per signaal. Voor HRV rekenen we op een logaritmische schaal.</p>
+          <p>De gewichten zijn HRV 35%, slaap en rustpols elk 25%, ademhaling 10% en huidtemperatuur 5%. Ontbrekende waarden tellen niet mee. Hoge HRV geeft geen extra punten. Je gevoel en je slaapdoel blijven aparte aandachtspunten.</p>
+          <p>Deelscores blijven tussen 0 en 100. We begrenzen afwijkingen op drie eenheden omlaag en anderhalve omhoog. De ondergrenzen voor de spreiding zijn 0,06 voor ln(HRV), 20 minuten slaap, 1,2 bpm, 0,35 ademhalingen per minuut en 0,2 °C.</p>
+          <p>De vroegere v25-score was {number(classicRecovery(data,day,pref).score)} op 100. Die gebruikte ook de ochtendbatterij en je gevoel. Beide schalen zijn verschillend.</p>
+          <small>De formule, gewichten, drempels en dagplanning zijn keuzes van Puls. Ze zijn niet klinisch gevalideerd. Vergelijk met je eigen trend en hoe je je voelt.</small>
         </details>
-        <Basis ids={['guide','self','recovery']}/>
+        <Basis ids={['guide','self','recovery','hrv','nightly','workload']}/>
       </section>
       <section className="box pad stack">
         <h2 className="inline"><Timer size={22} color="var(--sky)"/>Dagplanning</h2>
@@ -110,7 +120,7 @@ function AskPuls(){
   const {data,date,pref,go}=useApp()
   const [input,type]=useState(''),[question,askNow]=useState(''),[n,span]=useChoice('coach.period',28)
   const result=question?ask(data,date,pref,question,n):undefined
-  const suggestions=['Hoe evolueert mijn HRV?','Kan ik gaan fietsen?','Hoe slaap ik na late fitness?','Wat valt op?']
+  const suggestions=['Hoeveel weeg ik?','Hoeveel heb ik geslapen?','Hoeveel stappen zette ik?','Hoe evolueert mijn HRV?','Kan ik gaan fietsen?','Hoe slaap ik na late fitness?','Wat valt op?']
   function send(q:string){
     q=q.trim()
     if(!q)return

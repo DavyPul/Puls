@@ -37,7 +37,8 @@ export function buildup(data: Data, end: string, span: number, sport = 'Alle spo
   const sample = recent.length ? recent : relevant
   const loadCount = sample.filter(a => dose(a, 'load') != null).length
   const timeCount = sample.filter(a => dose(a, 'time') != null).length
-  const mode: Input = source ?? (loadCount >= timeCount && sample.some(a => (a.load ?? 0) > 0) ? 'load' : 'time')
+  // Puls display heuristic. Never manufacture Garmin points or add minutes to points.
+  const mode: Input = source ?? (loadCount >= .9*sample.length && sample.some(a => (a.load ?? 0) > 0) ? 'load' : 'time')
   const calendar = range(end, Math.max(span, 29))
   const start = calendar[0], visibleStart = calendar[calendar.length - span]
   const perDay = new Map<string, Activity[]>()

@@ -49,7 +49,7 @@ function normalise(v:Map<string,number>){
 for(const doc of corpus)normalise(doc.vector)
 export function classify(q:string){
   const prompt=normalise(tokens(q))
-  let best=.18,intent:Intent|undefined
+  let best=.28,intent:Intent|undefined
   for(const doc of corpus){
     let similarity=0
     for(const [k,x] of doc.vector)similarity+=(prompt.get(k)??0)*x
@@ -91,6 +91,14 @@ export function ask(data:Data,date:string,pref:Pref,question:string,n:number):An
   const rec=recovery(data,day,pref)
   if(/diagnos|medic|kanker|hartaanval|pijn|ziek|benauwd|koorts|gevaarlijk/.test(q))
     return {text:'Puls kan je metingen tonen en vergelijken. Laat klachten en medische vragen beoordelen door een arts.'}
+  if(/\b(weeg|woog|gewicht|weigh|weight|gewichtsmessung|poids|pese)\b/.test(q)){
+    const d=data.days.findLast(d=>d.date<=date&&d.weightKg!=null&&d.weightKg>0)
+    return {text:d?'Laatste weging · '+number(d.weightKg,1)+' kg op '+label(d.date,'full')+'.':'Geen weging gevonden tot en met '+label(date)+'.'}
+  }
+  if(/\bstappen\b/.test(q)&&!(/slaap|hrv|temperatuur/.test(q))){
+    const steps=day.steps
+    return {text:steps==null?'Geen stappenmeting voor '+label(date)+'.':number(steps)+' stappen op '+label(date)+'.'}
+  }
   const link:HabitId|undefined=/alcohol|bier|wijn/.test(q)?'alcohol':/koffie|cafeine/.test(q)?'caffeine':
     /werkstress|werkdag/.test(q)?'work':/150\s*(km|kilometer)/.test(q)?'ride':/scherm/.test(q)?'screen':
     /laat (eten|gegeten)/.test(q)?'meal':/late? (fitness|krachttraining)|s avonds (fitness|kracht)/.test(q)?'lateFitness':

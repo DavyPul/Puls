@@ -6,7 +6,7 @@ import { backupSchema } from '../app/records'
 import { healthPdf } from '../app/report'
 import { ask,classify } from '../app/ask-puls'
 import { energyPoints } from '../app/energy-orb'
-import { recovery,vitals,followUp,trainingPlan,habitComparison,fitnessAge,adaptiveWeek,longevity,sessionEffort,sleepPlan,strengthEstimate } from '../app/guidance'
+import { classicRecovery,recovery,vitals,followUp,trainingPlan,habitComparison,fitnessAge,adaptiveWeek,longevity,sessionEffort,sleepPlan,strengthEstimate } from '../app/guidance'
 const date='2026-12-23'
 const ride=(when:string,minutes=60):Activity=>({date:when,id:when,name:'HiddenRoute',sport:'Fietsen',km:60,sec:minutes*60,clock:'08:00'})
 const base=():Data=>({acts:[],days:range(shift(date,-1),28).map(date=>({date,rest:55,hrv:43,sleep:420,wakeBattery:80,sleepEnd:400}))})
@@ -18,8 +18,11 @@ test('Herstel gebruikt geen dagwaarden uit de toekomst, telt geen lege signalen 
   assert.equal(recovery(empty,{...day},initial).score,undefined)
   data.days.push(...range(shift(date,10),10).map(date=>({date,hrv:500})))
   const out=recovery(data,day,initial)
-  assert.equal(out.parts.length,4)
-  assert.equal(out.score,84)
+  const classic=classicRecovery(data,day,initial)
+  assert.equal(classic.parts.length,4)
+  assert.equal(classic.score,84)
+  assert.equal(out.parts.length,3)
+  assert.equal(out.score,55)
   assert.equal(out.mode,'easy')
   const felt={energy:10,legs:2,strength:9,drive:10,note:''}
   assert.equal(recovery(data,{...day,hrv:70,feeling:felt},initial).mode,'rest')
@@ -122,7 +125,7 @@ test('Lokale vraagherkenning selecteert meetreeksen, herkent ontbrekende informa
   assert.equal(ask(d,date,initial,'Hoe evolueert mijn HRV?',28).series?.length,28)
   assert.match(ask(d,date,initial,'Hoe slaap ik na late fitness?',90).text,/gemiddelde/)
   assert.match(ask(d,date,initial,'Hoeveel heb ik deze week gelopen?',28).text,/Hardlopen/)
-  assert.match(ask(d,date,initial,'Kan ik vandaag lopen?',28).text,/gewone ritme/)
+  assert.match(ask(d,date,initial,'Kan ik vandaag lopen?',28).text,/Gisteren had je een lange of relatief zware training/)
   assert.match(ask(d,date,initial,'Hoeveel dagen herstel na een rit van 150 km?',180).text,/volledige reeksen/)
   assert.match(ask(d,date,initial,'Wat is de temperatuur, heb ik koorts?',30).text,/arts/)
   assert.match(ask(empty,date,initial,'Hoe is mijn HRV?',30).text,/Geen metingen/)

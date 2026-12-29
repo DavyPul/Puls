@@ -4,16 +4,13 @@ import { useState } from 'react'
 import { AlarmClock, BedDouble, BookOpenCheck, ChartNoAxesCombined, MoonStar } from 'lucide-react'
 import { useApp } from './context'
 import { habitKeys,label,number,shift,type Habit } from './core'
-import { asTime,readTime } from './health'
+import { asTime } from './health'
 import { followUp,habits,habitComparison,minutes,outcomes,outcomeText,sleepPlan,type HabitId,type Outcome } from './guidance'
 import { Basis } from './evidence'
 
 export function SleepCoach(){
-  const {data,date,day,pref,demo,saveHealth,go}=useApp()
-  const plan=sleepPlan(data,date,pref)
-  const [wake,setWake]=useState(asTime(plan.rise))
-  const [nap,setNap]=useState(day.loggedNap==null?'':String(day.loggedNap))
-  const p=sleepPlan(data,date,pref,readTime(wake))
+  const {data,date,pref}=useApp()
+  const p=sleepPlan(data,date,pref)
   return <section className="box pad stack pForecast">
     <div className="row wrap"><h2 className="inline"><MoonStar color="var(--violet)" size={22}/>Slaapcoach</h2>
       <small>Nacht naar {label(shift(date,1),'long')}</small></div>

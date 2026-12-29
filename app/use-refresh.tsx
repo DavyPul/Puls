@@ -4,11 +4,13 @@ import {RefreshCw} from 'lucide-react'
 
 // Keep browser pull-to-reload available outside Puls and in non-touch browsers.
 export function PullRefresh({blocked,run}:{blocked:boolean;run:()=>void}){
+  return blocked?null:<TouchRefresh run={run}/>
+}
+function TouchRefresh({run}:{run:()=>void}){
   const [offset,set]=useState(0)
   const refresh=useEffectEvent(run)
   const bar=useRef<HTMLDivElement>(null)
   useEffect(()=>{
-    if(blocked){set(0);return}
     let start:Touch|undefined, amount=0
     const reset=()=>{amount=0;start=undefined;set(0)}
     const begin=(e:TouchEvent)=>{
@@ -35,6 +37,6 @@ export function PullRefresh({blocked,run}:{blocked:boolean;run:()=>void}){
       document.removeEventListener('touchend',end)
       document.removeEventListener('touchcancel',reset)
     }
-  },[blocked])
+  },[])
   return offset>2?<div ref={bar} className="pullPill" style={{top:offset}}><RefreshCw size={17} style={{transform:'rotate('+offset*3+'deg)'}}/>{offset>=66?'Laat los om te syncen':'Trek omlaag'}</div>:null
 }

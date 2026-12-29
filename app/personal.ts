@@ -1,3 +1,4 @@
+import {band,measurement} from './reference'
 import {avg,dt,range,shift,sum,values,type Data,type Day,type Activity,type Scale} from './core'
 import {buildup} from './condition'
 import {quantile} from './insights'
@@ -13,8 +14,8 @@ export function composition(s:Scale){
     bmi:s.heightCm?s.weightKg/(s.heightCm/100)**2:undefined}
 }
 type Marker='hrv'|'rest'|'breath'|'temp'|'score'
-const bounds:Record<Marker,[number,number,number]>={
-  hrv:[-1,4,.15],rest:[1,5,0],breath:[1,1.5,0],temp:[1,.5,0],score:[-1,10,0]
+const bounds:Record<Marker,number>={
+  hrv:-1,rest:1,breath:1,temp:1,score:-1
 }
 const markers=Object.keys(bounds) as Marker[]
 export function indexData(data:Data){
@@ -27,24 +28,19 @@ export function indexData(data:Data){
 type Index=ReturnType<typeof indexData>
 // One-sided flags, not clinical cut-offs. Floors avoid an exaggerated response to very stable data.
 function baseline(history:(Day|undefined)[],key:Marker){
-  const xs=values(history.map(d=>d?.[key])).filter(n=>key==='temp'||n>0)
-  if(xs.length<14)return
-  const mean=avg(xs)!
-  const [direction,min,ratio]=bounds[key]
-  const sd=Math.sqrt(sum(xs.map(v=>(v-mean)**2))/(xs.length-1))
-  const width=Math.max(min,mean*ratio,sd*1.5)
-  return {key,mean,n:xs.length,width,direction}
+  const {ref}=band(history,key)
+  return ref
 }
 export function signals(idx:Index,date:string){
   const current=idx.days.get(date), prior=idx.prior(date)
   const rows=markers.flatMap(k=>{
-    const ref=baseline(prior,k),value=current?.[k]
-    if(!ref||value==null||(k!=='temp'&&value<=0))return []
-    const diff=value-ref.mean
-    const magnitude=(k==='hrv'&&diff>0?diff/2:diff*ref.direction)/ref.width
-    return [{...ref,value,diff,magnitude}]
+    const ref=baseline(prior,k),value=measurement(current,k)
+    if(!ref||value==null)return []
+    const diff=value-ref.median
+    const magnitude=ref.toZ(value)*bounds[k]/1.5
+    return [{key:k,mean:ref.median,value,diff,magnitude}]
   })
-  const hits=rows.filter(v=>v.magnitude>=1).sort((a,b)=>b.magnitude-a.magnitude)
+  const hits=rows.filter(v=>v.magnitude>1).sort((a,b)=>b.magnitude-a.magnitude)
   const level=hits.length>=3||hits.length>=2&&hits[0].magnitude>=2?3:hits.length>=2?2:hits.length?1:rows.length>=2?0:-1
   return {level,rows,hits}
 }
@@ -67,9 +63,9 @@ export function recovery(idx:Index,a:Activity,asOf:string){
     const another=(idx.acts.get(date)??[]).some(b=>b.id!==a.id&&clock(b)>=end&&(observed==null||clock(b)<observed))
     if(another)return {status:'interrupted',last} as const
     if(i===0||observed!=null&&observed<=end)continue
-    if(!d?.hrv||!d.rest){incomplete=true;continue}
-    last={date,hrOk:Math.abs(d.hrv-hr.mean)<=hr.width,restOk:Math.abs(d.rest-rest.mean)<=rest.width}
-    if(last.hrOk&&last.restOk)return {status:'seen',last,incomplete,hours:observed==null?undefined:(observed-end)/3600000} as const
+    if(!d?.hrv||!d.rest||observed==null){incomplete=true;continue}
+    last={date,hrOk:d.hrv>=hr.lo&&d.hrv<=hr.hi,restOk:d.rest>=rest.lo&&d.rest<=rest.hi}
+    if(last.hrOk&&last.restOk)return {status:'seen',last,incomplete,nights:i,hours:observed==null?undefined:(observed-end)/3600000} as const
   }
   return {status:asOf>=shift(a.date,7)?'expired':'pending',last} as const
 }
@@ -78,7 +74,7 @@ export function estimate(data:Data,idx:Index,a:Activity){
     b.sec>=a.sec*.7&&b.sec<=a.sec*1.3&&(!a.load||!b.load||Math.abs(b.load/a.load-1)<.35)).slice(0,40)
   const hours=sorted(values(sample.map(b=>{
     const r=recovery(idx,b,a.date)
-    return r.status==='seen'&&!r.incomplete&&r.last.date<a.date?r.hours:undefined
+    return r.status==='seen'&&!r.incomplete&&r.last.date<a.date?r.nights:undefined
   })))
   return {n:hours.length,median:hours.length>=5?quantile(hours,.5):undefined}
 }

@@ -2,7 +2,7 @@
 import {
   Activity, BatteryCharging, BedDouble, Bike, BicepsFlexed, BookOpen, ChartNoAxesCombined, CircleUser,
   Database, Dumbbell, Fingerprint, Footprints, HeartHandshake, HeartPulse, House, MessageCircle,
-  RefreshCw, ScanHeart, Sparkles, Target, Thermometer, Timer, Zap, type LucideIcon
+  RefreshCw, ScanHeart, Target, Thermometer, Timer, Zap, type LucideIcon
 } from 'lucide-react'
 import { useApp, type HealthTab } from './context'
 import { ThemeSelector } from './theme'

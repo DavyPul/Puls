@@ -4,6 +4,7 @@ import {useChoice} from './choice'
 import {Comparison,Series,Weather} from './workout-detail'
 import {rank} from './ride'
 import {ClimbPanel,CyclingReport,type RideWeather} from './cycling-detail'
+import {RunDetails,RunRecords} from './run-details'
 import {RecoveryCard} from './personal-ui'
 import {weightAt} from './personal'
 import {ActivityRoute} from './track'
@@ -37,10 +38,8 @@ import { Seg, DataLine } from './analysis'
 import {
   Star,
   Search,
-  Plus,
   Trophy,
   GitCompare,
-  CloudDownload,
   Trash2,
   ChevronRight,
   SlidersHorizontal,
@@ -150,6 +149,7 @@ export function Activities() {
           </div>
           <Trio rows={[[scope===1&&legs.length?'Onderdelen':'Trainingen',String(week.rows.length)],['Sporttijd',shortTime(week.minutes)],['Afstand',week.distance==null?'–':number(week.distance,1)+' km']]}/>
           {week.missing>0&&<small>De duur van {week.missing} {week.missing===1?'training ontbreekt.':'trainingen ontbreekt.'}</small>}
+          {demo&&<button className="link" onClick={()=>open('klimtest')}>Test vijf Vlaamse hellingen</button>}
           <div className="workTools">
       <div className="row wrap gap">
         <div className="tools">
@@ -419,12 +419,8 @@ export function Detail({ a }: { a: Activity }) {
       edit,
       remove,
       demo,
-      busy,
-      connected,
-      syncDetail,
       cloud,
       pref,
-      toast,
     } = useApp(),
     [confirm, ask] = useState(false)
   const I = sportIcons[a.sport],
@@ -495,6 +491,7 @@ export function Detail({ a }: { a: Activity }) {
         {a.sport==='Fietsen'&&<CyclingReport a={a} weather={rideWeather}/>}
         <ActivityRoute a={a}/>
         {a.sport==='Fietsen'&&<ClimbPanel a={a}/>}
+        {a.sport==='Hardlopen'&&<RunDetails a={a}/>}
         {canCompare&&<button className="btn quiet" onClick={()=>open('compare',undefined,a.id)}><GitCompare size={19}/>Vergelijk met een andere training</button>}
         <Weather a={a} onFlow={a.sport==='Fietsen'?setRideWeather:undefined}/>
         <Permissions a={a}/>
@@ -638,11 +635,11 @@ export function Detail({ a }: { a: Activity }) {
 }
 export function Compare({ id }: { id?: string }) {
   const { data, legs, today:date } = useApp(),
-    all = [...data.acts, ...legs].filter((a) => a.date <= date)
+    all = useMemo(()=>[...data.acts, ...legs].filter((a) => a.date <= date),[data.acts,legs,date])
   const [first, select] = useState(id || all[0]?.id),
     [second, other] = useState('')
   const a = all.find((x) => x.id === first)
-  const choices = useMemo(()=>a ? rank(a,all.filter((x) => sportName(x) === sportName(a) && x.id !== a.id)) : [],[a,data,legs,date])
+  const choices = useMemo(()=>a ? rank(a,all.filter((x) => sportName(x) === sportName(a) && x.id !== a.id)) : [],[a,all])
   const b = choices.find((x) => x.id === second) || choices[0]
   return (
     <>
@@ -729,6 +726,8 @@ export function Records() {
   return (
     <>
       <h2 id="modalHeading">Persoonlijke records</h2>
+      {sport==='Hardlopen'&&<RunRecords/>}
+
       {!list.length ? (
         <Nothing />
       ) : (

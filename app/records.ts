@@ -35,6 +35,7 @@ export const backupSchema = z.object({
   days: z.array(
     z.object({
       date,
+      labCheck:z.number().int().min(1).max(5).optional(),
       stepIntervals:z.array(stepInterval).min(1).max(maxIntervals).optional(),
       stepChecks:z.array(z.tuple([instant, count, offset])).min(1).max(1500).optional(),
       hrvReadings:z.array(z.object({at:instant,value:z.number().min(1).max(600)}).strict()).max(600).optional(),
@@ -76,6 +77,7 @@ export const backupSchema = z.object({
   acts: z.array(
     z.object({
       date,
+      labClimbs:z.record(z.string().regex(/^[0-9]{1,5}$/),z.object({name:z.string().trim().min(1).max(85),path:z.array(z.object({x:z.number().min(-180).max(180),y:z.number().min(-90).max(90)})).min(2).max(102)})).optional(),
       stepsInHour:count.optional(),
       clock: z.string().regex(/^\d\d:\d\d/),
       id: z.string().max(180),

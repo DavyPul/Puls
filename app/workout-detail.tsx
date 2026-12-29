@@ -98,22 +98,26 @@ export function Series({pts,other}:{pts:Sample[];other?:Sample[]}){
 type Conditions=Awaited<ReturnType<typeof fetchWeather>>
 export function Weather({a,b,onFlow}:{a:Activity;b?:Activity;onFlow?:(result:{id:string;flow?:NonNullable<ReturnType<typeof windOnRoute>>})=>void}){
   const [enabled,set]=useState(()=>{try{return localStorage.getItem('puls.meteo')==='yes'}catch{return false}})
-  const [weather,store]=useState<Record<string,Conditions|null>>({})
+  const [loaded,store]=useState<Record<string,{activity:Activity;result:Conditions|null;retry:number}>>({})
   const [retry,reload]=useState(0)
   const activities=b?[a,b]:[a]
+  const weather=(activity:Activity)=>{
+    const row=loaded[activity.id]
+    return enabled&&row?.activity===activity&&row.retry===retry?row.result:undefined
+  }
   const hasTrack=activities.some(z=>z.points?.some(gps))
   useEffect(()=>{
     let live=true
-    store({})
     if(enabled)for(const z of b?[a,b]:[a]){
       if(!z.points?.some(gps))continue
-      fetchWeather(z).catch(()=>null).then(m=>{if(live)store(prev=>({...prev,[z.id]:m}))})
+      fetchWeather(z).catch(()=>null).then(m=>{if(live)store(prev=>({...prev,[z.id]:{activity:z,result:m,retry}}))})
     }
     return ()=>{live=false}
   },[a,b,enabled,retry])
-  const flow=enabled?weather[a.id]?.flow:undefined
+  const flow=weather(a)?.flow
   useEffect(()=>{onFlow?.({id:a.id,flow})},[onFlow,a.id,flow])
   function toggle(){
+    store({})
     set(!enabled)
     try{localStorage.setItem('puls.meteo',enabled?'no':'yes')}catch{}
   }
@@ -122,7 +126,7 @@ export function Weather({a,b,onFlow}:{a:Activity;b?:Activity;onFlow?:(result:{id
     <div className="row wrap"><h3>Weer onderweg</h3>{enabled&&hasTrack&&<button className="link" onClick={toggle}>Uitschakelen</button>}</div>
     <div className={b?'twoWeather':''}>
       {activities.map(z=>{
-        const m=enabled?weather[z.id]:undefined
+        const m=weather(z)
         const flow=m?.flow??(z.weather?windOnRoute(z,()=>z.weather):undefined)
         const wind=m?.wind??z.weather?.wind,temp=m?.temp??z.weather?.temp
         return <div key={z.id}>

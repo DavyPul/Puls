@@ -123,7 +123,8 @@ test('No invented battery, no comparison from too few measurements or future day
   const h = range(date, 7).map((s, i) => ({ date: s, hrv: 55 + i }))
   const d = { date, hrv: 42 }
   assert.equal(baseline(d, h, 'hrv').ref, undefined)
-  const b = baseline(d, [...h, { date: shift(date, -7), hrv: 53 }, { date: shift(date, 1), hrv: 1 }], 'hrv')
+  const prior=range(shift(date,-8),8).map(date=>({date,hrv:57}))
+  const b = baseline(d, [...h,...prior, { date: shift(date, -7), hrv: 53 }, { date: shift(date, 1), hrv: 1 }], 'hrv')
   assert.equal(b.ref?.median, 57)
   assert.equal(b.ref?.pos, 'lager')
   assert.deepEqual(dayInsight(empty, { date }, 8), [])

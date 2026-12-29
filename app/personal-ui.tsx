@@ -4,6 +4,7 @@ import {Activity as Pulse,ArrowLeft,ArrowRight,ChartNoAxesCombined,ChevronRight,
 import {useApp} from './context'
 import {avg,dur,label,number,shift,iso,metricLabels as ml,type Scale as Body,type Activity} from './core'
 import {cardio,composition,estimate,indexData,patterns,recovery,signals,sunday,weekly,weightAt} from './personal'
+import {isHeavy} from './reference'
 import {useChoice} from './choice'
 import {l} from './locale'
 
@@ -106,6 +107,7 @@ export function RecoveryCard({a}:{a:Activity}){
     const idx=indexData(data)
     return {r:recovery(idx,a,today),e:estimate(data,idx,a)}
   },[a,data,today])
+  if(!isHeavy(data,a))return null
   const status={
     baseline:l('Eerst 14 meetdagen met HRV en rusthartslag in de 28 dagen vóór je training nodig.','Needs 14 days of HRV and resting pulse in the 28 days before training.','14 Tage mit HRV und Ruhepuls in den 28 Tagen vor dem Training nötig.','Il faut 14 jours de VFC et de pouls au repos sur les 28 jours avant la séance.'),
     pending:l('Wachten op de volgende nachtmeting.','Waiting for the next night.','Warten auf die nächste Nachtmessung.','En attente de la prochaine nuit.'),
@@ -115,9 +117,10 @@ export function RecoveryCard({a}:{a:Activity}){
   }
   return <section className="lab"><h3>Herstel na de training</h3>
     <div className="scaleStats">
-      <div><small>Schatting · {e.n}×</small><b>{e.median==null?'–':'≈ '+number(e.median)+' h'}</b></div>
-      <div><small>Eerste bevestiging</small><b>{r.status!=='seen'?'–':r.hours==null?label(r.last.date):'≤ '+number(r.hours,1)+' h'}</b></div>
+      <div><small>Mediaan · {e.n}×</small><b>{e.median==null?'–':number(e.median,1)+' nachten'}</b></div>
+      <div><small>Eerste bevestiging</small><b>{r.status!=='seen'?'–':r.incomplete?label(r.last.date):r.nights+(r.nights===1?' nacht':' nachten')}</b></div>
     </div>
+    <small>De eerste gemeten ochtend met beide waarden in je bereik zegt niets over het precieze tijdstip van volledig herstel.</small>
     {r.last&&<p>{label(r.last.date)} · HRV {r.last.hrOk?'✓':'↕'} · {ml.rest[0]} {r.last.restOk?'✓':'↕'}</p>}
     <small>{status[r.status]} {e.median==null&&l('Schatting vanaf 5 vergelijkbare trainingen.','Estimate after 5 similar sessions.','Schätzung ab 5 vergleichbaren Einheiten.','Estimation dès 5 séances comparables.')}</small>
   </section>
@@ -142,7 +145,7 @@ export function PatternPanel(){
           {s.rows.map(r=><div key={r.key}><span>{ml[r.key][0]}</span><b>{number(r.value,1)}</b><b>{number(r.mean,1)}</b></div>)}
         </div>
         {s.hits.map(r=><p key={r.key}>{signalText(r)}</p>)}
-        <small>{l('Minstens 14 eerdere meetdagen per waarde. Signaal vanaf 1,5 standaardafwijking met een minimumverschil. Dit is geen diagnose.','At least 14 previous days per metric. Signals start at 1.5 standard deviations with a minimum difference. No diagnosis.','Mindestens 14 frühere Messtage pro Wert. Signal ab 1,5 Standardabweichungen mit Mindestabstand. Keine Diagnose.','Au moins 14 jours précédents par mesure. Signal à partir de 1,5 écart-type avec un seuil minimal. Aucun diagnostic.')}</small>
+        <small>{l('Minstens 14 eerdere meetdagen per waarde. Signaal vanaf 1,5 keer de robuuste spreiding rond de mediaan. Dit is geen diagnose.','At least 14 previous days per metric. Signals start at 1.5 standard deviations with a minimum difference. No diagnosis.','Mindestens 14 frühere Messtage pro Wert. Signal ab 1,5 Standardabweichungen mit Mindestabstand. Keine Diagnose.','Au moins 14 jours précédents par mesure. Signal à partir de 1,5 écart-type avec un seuil minimal. Aucun diagnostic.')}</small>
       </section>
       <section className="lab"><h3>Persoonlijke patronen · 365 d</h3>
         {p.map((row,i)=><div className="finding" key={i}>

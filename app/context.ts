@@ -4,9 +4,11 @@ import type { Installation } from './install'
 import type { Data, Activity, Key, Pref, Day, Feeling } from './core'
 export const healthTabs = ['Energie', 'Slaap', 'Temperatuur', 'Training', 'Fitness', 'Gevoel', 'Coach', 'Monitor', 'Leeftijd', 'Gewoontes'] as const
 export type HealthTab = typeof healthTabs[number]
-export type HealthPatch = Pick<Day,'habits' | 'recordedAge' | 'fatPercent' | 'loggedNap' | 'goalWake' | 'journal' | 'thermometer' | 'sleepStart' | 'sleepEnd' | 'temp' | 'tempManual' | 'sleep'>
+export type HealthPatch = Pick<Day,'labCheck' | 'habits' | 'recordedAge' | 'fatPercent' | 'loggedNap' | 'goalWake' | 'journal' | 'thermometer' | 'sleepStart' | 'sleepEnd' | 'temp' | 'tempManual' | 'sleep'>
 export type Page = 'Vandaag' | 'Activiteiten' | 'Herstel' | 'Trends' | 'Doelen'
 export type Panel =
+  | 'klimtest'
+  | 'lab'
   | 'weigh'
   | 'patterns'
   | 'weekly'

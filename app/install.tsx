@@ -146,7 +146,7 @@ export function InstallPanel() {
       <h2 id="modalHeading">Puls op je startscherm</h2>
       <div className="stack">
         <div className="appStamp inline">
-          <img src="/cadans-192.png" width={58} height={58} alt="" />
+          <picture style={{display:"contents"}}><source srcSet="/cadans-512.png" media="(min-resolution: 4dppx)" /><img src="/cadans-192.png" width={58} height={58} alt="" /></picture>
           <div>
             <h3>Puls</h3>
             <span className="caption">Gezondheid · Sport · Herstel</span>
