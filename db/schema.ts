@@ -28,3 +28,25 @@ export const tracks=sqliteTable('puls_tracks',{
   link:text('link').notNull().unique(),
   fields:integer('fields').notNull(),
 })
+
+// Only the online collection's owner may arm this job. An unarmed row can
+// still receive the dispatch heartbeat, without retaining any credential.
+export const garminJob=sqliteTable('puls_garmin_job',{
+  singleton:integer('singleton').primaryKey(),
+  generation:text('generation'),
+  credential:text('credential'),
+  lease:text('lease'),
+  leaseUntil:integer('lease_until'),
+  nextTry:integer('next_try'),
+  heartbeat:integer('heartbeat'),
+  attempted:integer('attempted'),
+  succeeded:integer('succeeded'),
+  result:text('result'),
+})
+
+// One immutable, encrypted record per UTC ten-minute window. Daily views
+// are derived separately and participate in the normal revision protocol.
+export const garminHistory=sqliteTable('puls_garmin_history',{
+  slot:integer('slot').primaryKey(),
+  content:text('content').notNull(),
+})

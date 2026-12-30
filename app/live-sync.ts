@@ -1,7 +1,8 @@
 import type { Data, Day } from './core'
+import type { BatteryReports } from './body-battery'
 
 export const liveFormat = 'application/x-ndjson'
-type Result = { data: Data; warnings: string[];retryInSeconds?:number }
+export type SyncResult = { data: Data; warnings: string[];retryInSeconds?:number; batteryReports?:BatteryReports }
 
 // Send just the dashboard fields as the first line. The final line contains
 // the normal complete sync result. No second token exchange or repeat reads.
@@ -24,9 +25,9 @@ export function batteryFirst(day: Day, finish: () => Promise<Response>, headers:
   return new Response(stream,{headers:responseHeaders})
 }
 
-export async function readLiveSync(res: Response, date: string, preview: (day:Day)=>void):Promise<Result> {
+export async function readLiveSync(res: Response, date: string, preview: (day:Day)=>void):Promise<SyncResult> {
   if (!res.body || !res.headers.get('Content-Type')?.startsWith(liveFormat))
-    return await res.json() as Result
+    return await res.json() as SyncResult
   const reader = res.body.getReader()
   const decoder = new TextDecoder()
   let text = '', delivered = false
@@ -44,6 +45,6 @@ export async function readLiveSync(res: Response, date: string, preview: (day:Da
       delivered = true
     }
     if (!delivered) throw new Error('Onvolledige Garmin-sync.')
-    return JSON.parse(text+decoder.decode()) as Result
+    return JSON.parse(text+decoder.decode()) as SyncResult
   } finally { reader.releaseLock() }
 }

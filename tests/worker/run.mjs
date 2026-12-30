@@ -7,8 +7,9 @@ import { execFileSync } from 'node:child_process'
 import { strict as assert } from 'node:assert'
 
 const config = JSON.parse(readFileSync('dist/server/wrangler.json', 'utf8'))
+// The daily client is a shared chunk because the job also calls Garmin.
 const routes = globSync('dist/server/_next/static/route-*.js').filter((path) =>
-  readFileSync(path, 'utf8').includes('personal.connectapi.garmin.com'),
+  readFileSync(path, 'utf8').includes('x-puls-session'),
 )
 assert.equal(routes.length, 1, 'Expected one compiled Garmin route')
 const storage = globSync('dist/server/_next/static/route-*.js').filter((path) =>

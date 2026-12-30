@@ -66,3 +66,19 @@ export function batteryPlot(day:Day, fullDay=false):Plot {
     caption: count+' · '+l('laatste om','last at','zuletzt um','dernière à')+' '+lastClock+legacy,
   }
 }
+
+// These are observations of Garmin Connect at the time of the request.
+// Keep them on their own series. Never turn retrieval into a sensor timestamp.
+export function checkPlot(day:Day,metric:'battery'|'stress'):Plot|undefined {
+  const {start,end}=batteryWindow(day.date)
+  const points=(day.garminChecks??[]).filter(p=>p.at>=start&&p.at<end&&p[metric]!=null)
+  if(!points.length)return
+  const breaks=new Set<number>()
+  points.forEach((p,i)=>{if(i && p.at-points[i-1].at>batteryGapMs)breaks.add(i)})
+  return {
+    list:points.map(p=>p[metric]),
+    ticks:points.map(p=>clockTime(p.at)),
+    timeAxis:{positions:points.map(p=>(p.at-start)/(end-start)),breaks,labels:['00:00',asTime(localMinute((start+end)/2)),'24:00']},
+    caption:points.length+' × Garmin Connect · '+l('opgehaald om','retrieved at','abgerufen um','relevé à')+' '+clockTime(points.at(-1)!.at)
+  }
+}

@@ -33,9 +33,11 @@ const garminFixture = {
     if (url.pathname.endsWith('/dailySleep'))
       return Response.json({dailySleepDTO: {skinTempDeviationCelsius: -0.3, sleepTimeSeconds: 27600},
         sleepLevels:[{startGMT:'2026-12-18T22:30:00Z',endGMT:'2026-12-19T05:10:00Z',activityLevel:1}]})
-    if (url.pathname.endsWith('/bodyBattery/reports/daily'))
+    if (url.pathname.endsWith('/bodyBattery/reports/daily')) {
+      if (url.searchParams.get('chunks')!=='288') return new Response(null,{status:400})
       return Response.json([{date:'2026-12-19',bodyBatteryValuesArray:[
         [Date.parse('2026-12-19T07:11:00Z'),'MEASURED',52],[Date.parse('2026-12-19T07:13:00Z'),'MEASURED',45]]}])
+    }
     if (url.pathname.endsWith('/usersummary/daily'))
       return Response.json({ calendarDate: '2026-12-19', totalSteps: 2026, bodyBatteryMostRecentValue: 52 })
     if (url.pathname.endsWith('/activity/123')) return Response.redirect('https://other.example.test/', 302)

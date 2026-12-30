@@ -1,9 +1,9 @@
 import {exposed} from './sharing'
 import type {Activity} from './core'
 import {z} from 'zod'
-import {keys} from './core'
-import {activityKey, sameVersion, type Entry, type Summary, type Version} from './cloud-model'
-import {backupSchema} from './records'
+import {codec,validated} from './cloud-records'
+import {sameVersion, type Entry, type Summary, type Version} from './cloud-model'
+import {jobControl,jobTick} from './garmin-job'
 
 type Config = Pick<Cloudflare.Env,'DB'|'PULS_OWNER'|'PULS_SEAL'>
 type Account = Summary & {subject:string}
@@ -15,6 +15,12 @@ const validKey=z.string().max(190).regex(/^(?:d:\d{4}-\d{2}-\d{2}|a:g\d{1,30}|a:
 const revision=z.number().int().min(0).max(Number.MAX_SAFE_INTEGER)
 const version={generation:z.string().uuid(),revision}
 const requestShape=z.discriminatedUnion('action',[
+  z.object({action:z.literal('job'),generation:z.string().uuid(),operation:z.discriminatedUnion('type',[
+    z.object({type:z.literal('status')}).strict(),
+    z.object({type:z.literal('start'),key:z.string().regex(/^[!-~]{8,4096}$/)}).strict(),
+    z.object({type:z.literal('stop')}).strict(),
+    z.object({type:z.literal('run')}).strict(),
+  ])}).strict(),
   z.object({action:z.literal('track'),id:validKey,generation:z.string().uuid(),fields:z.number().int().min(0).max(31).optional()}).strict(),
   z.object({action:z.literal('status')}).strict(),
   z.object({action:z.literal('activate')}).strict(),
@@ -23,25 +29,6 @@ const requestShape=z.discriminatedUnion('action',[
     changes:z.array(z.object({key:validKey,value:z.unknown()}).strict()).min(1).max(160)}).strict(),
   z.object({action:z.literal('remove'),...version,confirm:z.literal('remove-online-copy')}).strict(),
 ])
-const scalar=z.number().finite().min(0).max(1e7)
-const profile=z.object({
-  pref:z.object({name:z.string().max(80),steps:scalar,km:scalar,mins:scalar,sleep:scalar.max(24),
-    times:scalar,ftp:scalar.optional(),weight:scalar.optional()}).strict(),
-  favoriteKeys:z.array(z.enum(keys)).max(keys.length),
-}).strict()
-function validated(key:string,value:unknown):Entry|null {
-  if(value===null && (key.startsWith('a:') || key.startsWith('d:') || key==='p:last')) return null
-  if(key==='p:profile') return profile.parse(value)
-  if(key==='p:last') return z.string().datetime().parse(value)
-  if(key.startsWith('d:')) {
-    const d=backupSchema.shape.days.element.strict().parse(value)
-    if(key!=='d:'+d.date) throw Error()
-    return d
-  }
-  const a=backupSchema.shape.acts.element.strict().parse(value)
-  if(key!==activityKey(a) || /^demo(?:-gym)?\d+$/.test(a.id)) throw Error()
-  return a
-}
 function response(status:number,data:unknown) {
   return Response.json(data,{status,headers:{'Cache-Control':'private, no-store, max-age=0',
     'Pragma':'no-cache','X-Content-Type-Options':'nosniff'}})
@@ -61,33 +48,6 @@ const gate='EXISTS(SELECT 1 FROM puls_account WHERE singleton=1 AND generation=?
 function consistent(db:D1Database,v:Version,sql:string,...params:(number|string)[]){
   return db.prepare(sql).bind(...params,v.generation,v.revision)
 }
-function decode(s:string){return Uint8Array.from(atob(s),x=>x.charCodeAt(0))}
-function encode(bytes:Uint8Array) {
-  let str=''
-  for(let i=0;i<bytes.length;i+=8192) str+=String.fromCharCode(...bytes.subarray(i,i+8192))
-  return btoa(str)
-}
-// Use the managed runtime secret. No database field or HTTP response carries this key.
-async function codec(secret:string,group:string) {
-  const key=await crypto.subtle.importKey('raw',decode(secret),'AES-GCM',false,['encrypt','decrypt'])
-  const aad=(id:string)=>enc.encode('puls-v1/'+group+'/'+id)
-  return {
-    async seal(id:string,data:Entry|null) {
-      if(data==null) return null
-      const iv=crypto.getRandomValues(new Uint8Array(12))
-      const bytes=enc.encode(JSON.stringify(data))
-      const buffer=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:aad(id)},key,bytes)
-      return encode(iv)+'.'+encode(new Uint8Array(buffer))
-    },
-    async open({id,content}:Sealed) {
-      if(content===null) return {key:id,value:null}
-      const [iv,encrypted]=content.split('.')
-      const buffer=await crypto.subtle.decrypt({name:'AES-GCM',iv:decode(iv),additionalData:aad(id)},key,decode(encrypted))
-      return {key:id,value:validated(id,JSON.parse(new TextDecoder().decode(buffer)))}
-    }
-  }
-}
-
 async function readPage(db:D1Database,account:Account,secret:string,since:number,cursor='') {
   if(since>account.revision) return conflict()
   const list=db.prepare(tables.map(t=>
@@ -114,6 +74,20 @@ async function readPage(db:D1Database,account:Account,secret:string,since:number
 
 async function execute(request:Request,config:Config) {
   const h=request.headers
+  // Dispatch authenticates a service request at the owner-private Site boundary.
+  // The caller can only wake an already authorised job, never read user data,
+  // provide parameters, arm the job or change the destination.
+  if(h.get('x-puls')==='garmin-tick'){
+    // The proxy can leave empty identity and cookie headers on service calls.
+    // Reject actual visitor identities and browser requests.
+    if(request.method!=='POST'||h.get('origin')?.trim()||h.get('sec-fetch-site'))return refuse(403,'origin')
+    if(h.get('oai-authenticated-user-id')?.trim()||h.get('oai-authenticated-user-email')?.trim())
+      return refuse(403,'visitor')
+    if(h.get('content-type')?.split(';')[0].trim().toLowerCase()!=='application/json'||
+      Number(h.get('content-length'))>2||await request.text()!=='{}')return refuse(400,'format')
+    if(!config.DB||!config.PULS_SEAL||!config.PULS_OWNER)return refuse(503,'setup')
+    return response(200,await jobTick(config.DB,config.PULS_SEAL))
+  }
   if(h.get('origin')!==new URL(request.url).origin || h.get('x-puls')!=='database' ||
     h.get('content-type')?.split(';')[0]!=='application/json') return refuse(403,'origin')
   const mail=h.get('oai-authenticated-user-email')?.trim().toLowerCase()
@@ -159,6 +133,10 @@ async function execute(request:Request,config:Config) {
     return response(200,{status:summary(await db.prepare(accountSql).first<Account>())})
   }
   if(!account || account.generation!==op.generation) return refuse(410,'removed')
+  if(op.action==='job') {
+    const job=await jobControl(db,secret,account.generation,op.operation)
+    return response(200,{status:summary(await db.prepare(accountSql).first<Account>()),job})
+  }
   if(op.action==='track'){
     if(!op.id.startsWith('a:'))return refuse(400,'format')
     if(op.fields===0){
@@ -179,6 +157,8 @@ async function execute(request:Request,config:Config) {
   // Each statement rechecks the expected version inside the same atomic batch.
   if(op.action==='remove') {
     const result=await db.batch([
+      consistent(db,account,'DELETE FROM puls_garmin_job WHERE '+gate),
+      consistent(db,account,'DELETE FROM puls_garmin_history WHERE '+gate),
       consistent(db,account,'DELETE FROM puls_tracks WHERE '+gate),
       ...tables.map(t=>consistent(db,account,'DELETE FROM '+t+' WHERE '+gate)),
       consistent(db,account,'DELETE FROM puls_account WHERE singleton=1 AND generation=? AND revision=?')

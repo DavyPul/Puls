@@ -69,6 +69,8 @@ export type Context = {
   disconnect: () => Promise<void>
   watchStepWeek?: (start: string, detailed: boolean) => () => void
   syncNight: () => Promise<void>
+  syncBattery: () => Promise<void>
+  batteryReport?: import('./body-battery').BatteryReport | null
   syncOxygen: (span: number) => Promise<void>
   pending:string
   syncIssue:string

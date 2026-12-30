@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {DatabaseSync, type SQLInputValue} from 'node:sqlite'
 import {cloudRequest} from '../app/cloud-server'
+import {fillDay} from '../app/garmin-job'
+import {codec} from '../app/cloud-records'
 import {exchange, Overlap, removeOnline, SyncProblem, type Transport} from '../app/cloud-client'
 import {rebase, type Snapshot, type Version, type CloudResult} from '../app/cloud-model'
 import {initial, range} from '../app/core'
@@ -28,8 +30,9 @@ function device(count=1) {
 // In-memory adapter exercises the checked-in migration and exact queries in transactions.
 function database() {
   const db=new DatabaseSync(':memory:')
-  db.exec(readFileSync('drizzle/0001_sudden_dark_beast.sql','utf8'))
   db.exec(readFileSync('drizzle/0000_fantastic_captain_america.sql','utf8'))
+  db.exec(readFileSync('drizzle/0001_sudden_dark_beast.sql','utf8'))
+  db.exec(readFileSync('drizzle/0002_garmin_job.sql','utf8'))
   function prepare(sql:string) {
     const indices:number[]=[]
     const stmt=db.prepare(sql.replace(/\?(\d+)/g,(_,i)=>{indices.push(Number(i)-1);return '?'}))
@@ -63,7 +66,11 @@ function database() {
     if(!result.ok) throw new SyncProblem(body.code)
     return body
   }
-  return {request,db,transport,sent,headers}
+  const secret=Buffer.alloc(32,9).toString('base64')
+  const tick=async(extra:Record<string,string>={},body='{}')=>cloudRequest(new Request(origin+'/api/cloud',{
+    method:'POST',headers:{'content-type':'application/json','x-puls':'garmin-tick',...extra},body
+  }),{DB,PULS_OWNER:owner,PULS_SEAL:secret})
+  return {request,db,transport,sent,headers,tick,secret}
 }
 
 test('Storage requires owner identity, expected origin, explicit activation and a strict schema',async()=>{
@@ -334,4 +341,176 @@ test('Puls bewaart de check-in en eigen hellingnaam versleuteld, met behoud van 
     const restored=await exchange(blank(),undefined,{activate:true,transport})
     assert.deepEqual(restored.base.real,original.real)
   }finally{db.close()}
+})
+
+const day='2026-03-29'
+const noon=Date.parse(day+'T12:00:00+02:00')
+const first=noon-900000
+const later=noon-300000
+const jobKey='test-key-for-job'
+async function jobFixture(t:import('node:test').TestContext) {
+  const {request,db,transport,headers,tick,secret}=database()
+  let now=noon
+  t.mock.method(Date,'now',()=>now)
+  const increase=(minutes=10)=>{now+=minutes*60000}
+  const initial=blank()
+  initial.real.days=[{date:day,steps:300,stress:28,thermometer:{time:'09:00',site:'Oor',celsius:37},
+    battery:71,batteryAt:first,batteryReadings:[{at:first,value:71}]}]
+  const saved=await exchange(initial,undefined,{activate:true,transport})
+  const generation=saved.status.generation
+  const payload=(type:string)=>({action:'job',generation,operation:type==='start'?{type,key:jobKey}:{type}})
+  const control=async(type:string)=>{
+    const res=await request(payload(type))
+    const raw=await res.text()
+    assert.equal(res.status,200,raw)
+    assert.doesNotMatch(raw,/test-key-for-job|test-access|credential|thermometer|batteryReadings/)
+    return JSON.parse(raw).job
+  }
+  const history=()=>db.prepare('SELECT slot,content FROM puls_garmin_history ORDER BY slot').all()
+  const run=async()=>{const r=await tick();assert.equal(r.status,200);return await r.json() as {outcome:string;heartbeat:number}}
+  return {db,transport,headers,request,run,tick,history,secret,increase,saved,generation,control,payload}
+}
+
+test('Service dispatch only wakes the job. No visitor can submit service requests or change its target',async t=>{
+  const f=await jobFixture(t)
+  const calls=t.mock.method(globalThis,'fetch',async()=>{throw Error()})
+  assert.equal((await f.run()).outcome,'idle')
+  assert.equal((await f.control('status')).heartbeat,noon)
+  assert.equal((await f.tick(f.headers)).status,403)
+  assert.equal((await f.tick({origin})).status,403)
+  assert.equal((await f.tick({},'{"date":"2026-01-01"}')).status,400)
+  assert.equal((await f.tick({'oai-authenticated-user-id':'','oai-authenticated-user-email':'','cookie':''})).status,200)
+  assert.equal((await f.tick({'sec-fetch-site':'same-origin'})).status,403)
+  assert.equal((await f.request(f.payload('start'),{'oai-authenticated-user-email':'other@example.test'})).status,403)
+  assert.equal((await f.request(f.payload('start'),{})).status,401)
+  assert.equal((await f.request({...f.payload('start'),generation:crypto.randomUUID()})).status,410)
+  assert.equal((await f.request({...f.payload('start'),target:'test'})).status,400)
+  assert.equal(calls.mock.callCount(),0)
+  assert.equal(f.history().length,0)
+  f.db.close()
+})
+
+test('Two actual ten-minute windows append missing Garmin points once, preserve existing values, and hydrate a fresh phone',async t=>{
+  const f=await jobFixture(t)
+  let tokens=0,round=0
+  const paths:string[]=[]
+  t.mock.method(globalThis,'fetch',async (path:string,init:RequestInit)=>{
+    const url=new URL(path)
+    assert.equal(url.origin,'https://personal.connectapi.garmin.com')
+    const auth=new Headers(init.headers).get('authorization')
+    if(init.method==='POST'){
+      assert.equal(auth,'ApiKey '+jobKey)
+      tokens++
+      return Response.json({access_token:'test-access-token',expires_in:86400})
+    }
+    assert.equal(auth,'Bearer test-access-token')
+    paths.push(url.pathname)
+    if(url.pathname.includes('usersummary/daily')){
+      round++
+      return Response.json({calendarDate:day,bodyBatteryMostRecentValue:65-round,totalSteps:900+round,averageStressLevel:20})
+    }
+    if(url.pathname.includes('bodyBattery')){
+      assert.equal(url.searchParams.get('chunks'),'288')
+      return Response.json([{calendarDate:day,bodyBatteryValuesArray:[[first,44],[later,70-round],...(round===2?[[noon,67]]:[])]}])
+    }
+    if(url.pathname.includes('dailyHeartRate'))return Response.json({calendarDate:day,
+      heartRateValues:[[first,65+round],[later,81],...(round===2?[[noon,75]]:[])]})
+    if(url.pathname.includes('stats/stress'))return Response.json([{calendarDate:day,averageStressLevel:24,
+      stressValuesArray:[[first,0],[later,-1],...(round===2?[[noon,35]]:[])]}])
+    if(url.pathname.includes('activities/search'))return Response.json([{activityId:81,startTimeLocal:day+' 10:00:00',
+      activityName:'Test activity',duration:360,activityType:{typeKey:'cycling'}}])
+    return new Response(null,{status:204})
+  })
+  const armed=await f.control('start')
+  assert.equal(armed.enabled,true)
+  assert.equal(armed.result,'saved')
+  assert.deepEqual(armed.added,{pulse:2,battery:1,stress:1,average:true,overview:true})
+  assert.equal(f.history().length,1)
+  const previous=f.history()[0]
+  assert.equal((await f.run()).outcome,'idle')
+  f.increase()
+  const outcomes=await Promise.all([f.run(),f.run()])
+  assert.deepEqual(outcomes.map(x=>x.outcome).sort(),['idle','saved'])
+  assert.equal(tokens,1)
+  assert.equal(round,2)
+  assert.deepEqual((await f.control('status')).added,{pulse:1,battery:1,stress:1,average:true,overview:true})
+  assert.equal(paths.filter(x=>x.includes('/stats/stress/')).length,2)
+  assert.equal(f.history().length,2)
+  assert.deepEqual(previous,f.history()[0])
+  assert.doesNotMatch(JSON.stringify([...f.history(),...f.db.prepare('SELECT * FROM puls_garmin_job').all()]),
+    /test-access-token|test-key-for-job|batteryReadings|pulseReadings|thermometer/)
+  const last=f.history()[1]
+  const crypt=await codec(f.secret,f.generation)
+  const decoded=await crypt.unseal('job:slot:'+last.slot,String(last.content)) as {day:import('../app/core').Day}
+  assert.deepEqual(decoded.day.batteryReadings,[{at:noon,value:67}])
+  assert.deepEqual(decoded.day.pulseReadings,[{at:noon,value:75}])
+  assert.equal(decoded.day.steps,902)
+  const current=await exchange(blank(),undefined,{activate:true,transport:f.transport})
+  const d=current.base.real.days[0]
+  assert.equal(d.thermometer?.celsius,37)
+  assert.equal(d.steps,300)
+  assert.equal(d.stress,28)
+  assert.equal(d.stepChecks?.[0][2],120)
+  assert.deepEqual(d.batteryReadings?.map(p=>p.value),[71,69,67])
+  assert.deepEqual(d.pulseReadings?.map(p=>p.value),[66,81,75])
+  assert.deepEqual(d.stressReadings?.map(p=>p.value),[0,35])
+  assert.deepEqual(d.garminChecks?.map(p=>p.battery),[64,63])
+  assert.equal(current.base.real.acts.length,1)
+  assert.equal((await f.control('stop')).enabled,false)
+  assert.equal(f.db.prepare('SELECT credential FROM puls_garmin_job').get()?.credential,null)
+  f.increase()
+  assert.equal((await f.run()).outcome,'idle')
+  assert.equal(f.history().length,2)
+  await removeOnline(current.status,f.transport)
+  assert.equal(f.history().length,0)
+  assert.equal(f.db.prepare('SELECT * FROM puls_garmin_job').get(),undefined)
+  f.db.close()
+})
+
+test('Rate limiting persists across calls, then a denied key is erased without changing health data',async t=>{
+  const f=await jobFixture(t)
+  let requests=0
+  t.mock.method(globalThis,'fetch',async()=>++requests===1?
+    Response.json({retryInSeconds:1700},{status:429,headers:{'retry-after':'1800'}}):new Response(null,{status:403}))
+  const job=await f.control('start')
+  assert.equal(job.result,'limited')
+  assert.equal(job.nextTry,noon+1800000)
+  f.increase(20)
+  assert.equal((await f.run()).outcome,'idle')
+  f.increase(10)
+  assert.equal((await f.run()).outcome,'expired')
+  assert.equal((await f.control('status')).enabled,false)
+  f.increase(10)
+  assert.equal((await f.run()).outcome,'idle')
+  assert.equal(requests,2)
+  assert.equal(f.history().length,0)
+  assert.equal((await f.transport({action:'status'})).status?.revision,f.saved.status.revision)
+  f.db.close()
+})
+
+test('A job stopped during the Garmin call cannot re-arm itself or commit a partial snapshot',async t=>{
+  const f=await jobFixture(t)
+  t.mock.method(globalThis,'fetch',async(_:string,init:RequestInit)=>{
+    if(init.method==='POST'){
+      await f.control('stop')
+      return new Response('test-access-token')
+    }
+    return Response.json({calendarDate:day,totalSteps:999})
+  })
+  assert.equal((await f.control('start')).enabled,false)
+  assert.equal(f.history().length,0)
+  assert.equal((await f.transport({action:'status'})).status?.revision,f.saved.status.revision)
+  f.db.close()
+})
+
+test('Missing slots are filled without moving or replacing previous readings and daily means remain separate',()=>{
+  const {out}=fillDay({date:day,stressCurve:[0,null,52],pulse:[60,null],hrvReadings:[{at:first,value:43}]},
+    {date:day,stressCurve:[66,20],pulse:[75,85],hrvReadings:[{at:first,value:46},{at:later,value:45}],
+    stress:37,batterySummary:{receivedAt:noon,value:35}},noon)
+  assert.deepEqual(out.pulse,[60,85])
+  assert.deepEqual(out.stressCurve,[0,20,52])
+  assert.deepEqual(out.hrvReadings?.map(p=>p.value),[43,45])
+  assert.equal(out.batteryReadings,undefined)
+  assert.equal(out.stressReadings,undefined)
+  assert.equal(out.garminChecks?.[0].stress,37)
 })

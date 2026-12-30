@@ -4,9 +4,17 @@ Each release records new features, changes to existing behaviour and upgrade not
 
 ## Unreleased
 
+- Optional ten-minute Garmin collection while Puls is closed. Enable online storage and background sync separately. The scheduler requires owner-private service access. See [the setup and verification guide](GARMIN-JOB.md).
+- Add a standalone cron caller for a separate Worker or a private server, plus counts of new measured points in the latest saved batch. ChatGPT's built-in hourly limit requires an independent timer for ten-minute runs.
+- Add two D1 tables with migration 0002. Keep the existing collection and encryption secret. Stop the job to erase server credentials. Removing the collection also removes the encrypted journal.
+- Keep existing readings when the job receives overlapping responses. Store timestamped heart rate and stress samples, show separate observations for Body Battery and day-to-date stress averages, and respect Garmin retry deadlines.
+
+- Request 288 Body Battery intervals per day from Garmin. If Garmin rejects that parameter, use smaller requests or the default report. The API decides which times and values it returns.
+- Recheck previously cached sparse days on opening their energy chart. Refresh a single day directly and compare returned entries with usable timestamps. These request counts stay in the local sync ledger.
+
 - Body Battery keeps Garmin's original measurement times across partial responses, duplicate updates and cloud sync. New readings and corrections are merged by timestamp. A daily summary can still change the dial without adding a measurement to the chart.
 - Both day charts use the time of each sample and show the count and latest measurement. Gaps over 15 minutes break the line. The 15-minute threshold is a display choice, independent of how often the device syncs.
-- Multi-day imports include earlier Body Battery timelines. Opening a previous day with missing detail can request it again, subject to the existing daily retry limit. Older ten-minute values remain available while detail is missing. No D1 migration is needed.
+- Multi-day imports include earlier Body Battery timelines. Opening a previous day with missing detail can request it again, subject to the existing daily retry limit. Older ten-minute values remain available while detail is missing.
 
 ## v26 · 29 December 2026
 

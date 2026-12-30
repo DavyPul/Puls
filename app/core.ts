@@ -50,6 +50,10 @@ export type DailyExtras = {
   batterySummary?: BatterySummary
   batterySample?: BatteryPoint
   batteryReadings?: BatteryPoint[]
+  pulseReadings?: BatteryPoint[]
+  stressReadings?: BatteryPoint[]
+  // Server check times are distinct from the wearable's sample times.
+  garminChecks?: {at:number;battery?:number;stress?:number;steps?:number}[]
   cirqa?: import('./device').Charge
   fitnessAge?: number
   ageGoal?: number
@@ -294,11 +298,25 @@ export const actsFor = (data: Data, from: string, to: string) =>
   data.acts.filter((a) => a.date >= from && a.date <= to)
 export const sortActs = (list: Activity[]) =>
   list.sort((a, b) => (b.date + b.clock).localeCompare(a.date + a.clock))
+export function addMissing<T extends {at:number}>(saved:T[]=[],incoming:T[]=[]) {
+  const byTime=new Map(saved.map(p=>[p.at,p]))
+  for(const p of incoming) if(!byTime.has(p.at)) byTime.set(p.at,p)
+  return [...byTime.values()].sort((a,b)=>a.at-b.at)
+}
+export function fillSlots(saved:(number|null)[],incoming:(number|null)[]) {
+  return Array.from({length:Math.max(saved.length,incoming.length)},(_,i)=>saved[i]??incoming[i]??null)
+}
 export function combine(original: Data, inc: Data) {
   const days = new Map(original.days.map((d) => [d.date, d]))
   for (const d of inc.days) {
     const old = days.get(d.date)
     const merged = {...old,...defined(d)}
+    for (const k of ['pulse','stressCurve'] as const)
+      if(old?.[k] && d[k])merged[k]=fillSlots(d[k],old[k])
+    for (const k of ['pulseReadings','stressReadings'] as const)
+      if(old?.[k] && d[k])merged[k]=addMissing(old[k],d[k])
+    if(old?.garminChecks && d.garminChecks)
+      merged.garminChecks=addMissing(old.garminChecks,d.garminChecks)
     if (old?.stepIntervals && d.stepIntervals)
       merged.stepIntervals = mergeIntervals(old.stepIntervals, d.stepIntervals)
     if (old?.stepChecks && d.stepChecks)

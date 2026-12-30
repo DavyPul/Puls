@@ -58,7 +58,11 @@ test('Only one day is queried on delta. An isolated missing metric asks for no o
   assert.equal(data.data.days[0].battery,45)
   assert.equal(data.data.acts[0].garminId,'405')
   assert.equal(paths.length,3)
-  assert.ok(paths.every(path=>path.includes(date)&&!path.includes('chunks')&&!path.includes('download-service')))
+  assert.ok(paths.every(path=>path.includes(date)&&!path.includes('download-service')))
+  for(const path of paths){
+    const url=new URL(path)
+    assert.equal(url.searchParams.get('chunks'),url.pathname.endsWith('/bodyBattery/reports/daily')?'288':null)
+  }
   paths.length=0
   const night=await post(['night'])
   assert.equal(night.status,200)

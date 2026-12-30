@@ -1,6 +1,6 @@
 import {deferred,combine,iso,shift,type Activity,type Data,type Day} from './core'
 import {hasSleepSummary} from './sleep-timeline'
-import {incompleteBattery} from './body-battery'
+import {incompleteBattery,type BatteryReport} from './body-battery'
 export const parts=['summary','heart','energy','oxygen','night','hrv','age','activities','water','weight','ox'] as const
 export type Part=typeof parts[number]
 export function selectParts(day:Day|undefined,live:boolean,final=false):Part[] {
@@ -35,11 +35,16 @@ export function mergeLive(original:Data, patch:Data, today:string):Data {
   return combine(original,{days:patch.days,acts})
 }
 
-export type Ledger={steps?:Record<string,number>;through?:string;closed?:string;checked?:Record<string,number>;sleep?:Record<string,number>}
-export function gap(data:Data,ledger:Ledger,last:string,today:string,selected:string,night:boolean,now:number) {
+export type Ledger={steps?:Record<string,number>;through?:string;closed?:string;checked?:Record<string,number>;sleep?:Record<string,number>;battery?:Record<string,BatteryReport|null>}
+export function gap(data:Data,ledger:Ledger,last:string,today:string,selected:string,night:boolean,now:number,energyView=false) {
   const days=new Map(data.days.map(d=>[d.date,d]))
   const day=days.get(selected)
   const due=(stamp=0)=>now-stamp>=86400000
+  // Older releases may have marked a sparse day as checked. Request the
+  // detailed timeline once when the user opens that historical energy chart.
+  if(energyView && selected<today && (day?.batteryReadings?.length || day?.energy) &&
+     ledger.battery?.[selected]===undefined && incompleteBattery(day))
+    return {date:selected,parts:['energy'] as Part[],kind:'battery' as const}
   // Only fetch missing detail for the visible week, one night per background pass.
   // Don't re-query all seven summaries when a provider only sends daily totals.
   if(night && selected<=today)for(let i=0;i<7;i++){
@@ -51,6 +56,7 @@ export function gap(data:Data,ledger:Ledger,last:string,today:string,selected:st
   }
   const missing=(date:string,record?:Day,final=false)=>selectParts(record,false,final)
     .filter(part=>part!=='night'||due(ledger.sleep?.[date]))
+    .filter(part=>part!=='energy'||final||due(ledger.battery?.[date]?.checked))
   // Close the last partial day once, then fill any calendar days skipped between visits.
   const cursor=ledger.through??(last && Number.isFinite(Date.parse(last))?iso(new Date(last)):today)
   if(cursor<today && ledger.closed!==cursor)

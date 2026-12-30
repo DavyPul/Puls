@@ -10,6 +10,10 @@ export type BatterySummary = {
   preferThrough?: number
 }
 export type BatteryPoint = { value: number; at: number }
+// Counts for the last Garmin response, separate from the accumulated chart.
+// Only the local sync ledger needs this, never the cloud record or backup.
+export type BatteryReport = { chunks:number; received:number; usable:number; checked:number }
+export type BatteryReports = Record<string,BatteryReport>
 export const maxBatteryReadings = 3000
 export const batteryGapMs = 15 * minuteMs
 

@@ -1,12 +1,15 @@
 import {ticketBox,tokenOK,pauseSeconds} from './garmin-ticket'
 import { combine, type Data, empty, shift } from './core'
-import { parseGarmin, validDate, garminRows, liveBatterySummary } from './garmin'
+import { parseGarmin, validDate, garminRows, liveBatterySummary, dateFrom } from './garmin'
 import { batteryFirst, liveFormat } from './live-sync'
-import { batteryPoint, staleTimeline } from './body-battery'
+import { batteryPoint, staleTimeline, type BatteryReports } from './body-battery'
 import { localStamp } from './sleep-timeline'
 import {parts,recentActivityStart,type Part} from './delta'
 import { stepCount } from './steps'
 const base = 'https://personal.connectapi.garmin.com'
+// Garmin can return only the low/high pair from each chunk. Request 5-minute
+// windows, without assuming the device actually recorded anything in them.
+const batteryChunks = [288,96,24,0] as const
 const privacy = {
   'Cache-Control': 'private, no-store, max-age=0',
   Pragma: 'no-cache',
@@ -78,6 +81,24 @@ function hasSiteVisitor(headers: Headers) {
   )
 }
 
+type Options = {
+  ticket?:string
+  key?:string
+  date?:string
+  days?:number
+  metric?:'vo2'|'sleep'|'delta'|'steps'
+  parts?:Part[]
+  file?:string
+  cursor?:number
+}
+export type JobCredential = {key:string;token?:string;expires?:number}
+
+// Internal caller, with the credential decrypted only after claiming the
+// collection's lease. Never derive this authority from a browser payload.
+export function collectToday(job:JobCredential,date:string){
+  return collect({metric:'delta',parts:[...parts]},date,1,job.key,new Headers(),undefined,job)
+}
+
 export async function sync(request: Request,secret?:string) {
   const h = request.headers,
     origin = h.get('origin')
@@ -95,16 +116,7 @@ export async function sync(request: Request,secret?:string) {
   if(new TextEncoder().encode(rawBody).length>limit)return fail(413, 'Te groot verzoek.')
   let parsed:unknown
   try{parsed=JSON.parse(rawBody)}catch{parsed=null}
-  const input = parsed as {
-    ticket?:string
-    key?: string
-    date?: string
-    days?: number
-    metric?: 'vo2' | 'sleep' | 'delta' | 'steps'
-    parts?:Part[]
-    file?: string
-    cursor?: number
-  } | null
+  const input = parsed as Options | null
   const key = typeof input?.key === 'string' ? input.key.trim() : '',
     end = input?.date || '',
     n = Number(input?.days)
@@ -129,6 +141,11 @@ export async function sync(request: Request,secret?:string) {
     return fail(400, 'Ongeldig startpunt voor de historiek.')
   if(input?.file!=null&&(typeof input.file!=='string'||!/^\d{1,20}$/.test(input.file)))
     return fail(400, 'Ongeldige activiteit.')
+  return collect(input!,end,n,key,h,secret)
+}
+
+async function collect(input:Options,end:string,n:number,key:string,h:Headers,secret?:string,job?:JobCredential) {
+  const cursor=input.cursor
   let stage: Stage = 'AUTH'
   const headers:Record<string,string>={...privacy}
   let delay:number|undefined
@@ -148,7 +165,9 @@ export async function sync(request: Request,secret?:string) {
   try {
     const box=await ticketBox(h,secret)
     let token:string|undefined
-    if(input?.ticket!=null){
+    if(job && tokenOK(job.token) && (job.expires??0)>Date.now()){
+      token=job.token
+    }else if(input?.ticket!=null){
       token=await box?.read(input.ticket)
       if(!token)return fail(409,'De Garmin-sessie is verlopen. Start de synchronisatie opnieuw.')
     }else{
@@ -164,6 +183,10 @@ export async function sync(request: Request,secret?:string) {
         if(t?.expires_in!=null)ttl=Number(t.expires_in)
       }
       if(!tokenOK(token)||ttl!=null&&(!Number.isFinite(ttl)||ttl<=0))return problemResponse(stage,'FORMAT')
+      if(job){
+        job.token=token
+        job.expires=start+Math.min(86400,ttl??86400)*1000-300000
+      }
       const issued=await box?.issue(token,start,ttl)
       if(issued&&issued.valid>0){
         headers['X-Puls-Ticket']=issued.ticket
@@ -275,18 +298,43 @@ export async function sync(request: Request,secret?:string) {
     const activitySearch = '/activitylist-service/activities/search/activities'
     const primarySummary = '/usersummary-service/usersummary/daily?calendarDate=' + end
     const summaries = '/usersummary-service/v2/dailysummaries'
-    const batteryReports = '/wellness-service/wellness/bodyBattery/reports/daily'
-    async function get(name: string, path: string) {
+    const batteryReports:BatteryReports = {}
+    let detail = 0
+    const battery = (from:string,to:string) => get('energieverloop',
+      '/wellness-service/wellness/bodyBattery/reports/daily?startDate='+from+'&endDate='+to,{from,to})
+
+    async function get(name: string, path: string, period?:{from:string;to:string}) {
       if (stopped) return 0
       try {
-        const r = await upstream(path, auth)
+        const fetchReport = () => upstream(period && batteryChunks[detail]
+          ? path+'&chunks='+batteryChunks[detail] : path, auth)
+        let r = await fetchReport()
+        // Only step down on an explicit parameter rejection. Carry the proven
+        // option through the remaining windows of this import.
+        while (period && !stopped && delay==null && (r.status===400 || r.status===422) &&
+          detail+1<batteryChunks.length && !r.headers.has('retry-after')) {
+          await r.body?.cancel()
+          detail++
+          r = await fetchReport()
+        }
+        const blankReports = () => {
+          if (!period) return
+          const checked=Date.now()
+          for (let i=0;i<28;i++) {
+            const d=shift(period.from,i)
+            batteryReports[d]={chunks:batteryChunks[detail],received:0,usable:0,checked}
+            if (d===period.to) break
+          }
+        }
         // The per-night endpoint can use 404 for an as-yet unrecorded night.
         if (r.status === 204 || (path === nightPath && r.status === 404)) {
+          blankReports()
           ok++
           return 0
         }
         if (!r.ok) {
-          if ([429, 401].includes(r.status)) stopped = r.status
+          if ([429, 401].includes(r.status) || (job && delay!=null)) stopped = r.status
+          if (job && r.status===401) {delete job.token;delete job.expires}
           firstProblem ??= r.status
           warnings.add(name)
           return 0
@@ -294,11 +342,19 @@ export async function sync(request: Request,secret?:string) {
         const obj = await r.json()
         const payload=name==='weging'?garminRows(obj).sort((a,b)=>String(a.timestampGMT??'').localeCompare(String(b.timestampGMT??''))):obj
         const parsed = path === nightPath ? readNight(obj) : parseGarmin(payload)
-        if (path.startsWith(batteryReports+'?')) {
-          const query = new URL(path,base).searchParams
-          const from = query.get('startDate')!, to = query.get('endDate')!
-          parsed.days = parsed.days.filter(d => d.date >= from && d.date <= to)
+        if (period) {
+          blankReports()
+          parsed.days = parsed.days.filter(d => d.date >= period.from && d.date <= period.to)
           parsed.acts = []
+          for (const row of garminRows(obj)) {
+            const d=dateFrom(row.calendarDate ?? row.CalendarDate ?? row.date ?? row.summaryDate)
+            if (d>=period.from && d<=period.to && batteryReports[d] && Array.isArray(row.bodyBatteryValuesArray))
+              batteryReports[d].received+=row.bodyBatteryValuesArray.length
+          }
+          for (const day of parsed.days) {
+            const report=batteryReports[day.date]
+            if (report) report.usable=day.batteryReadings?.length ?? 0
+          }
         }
         if (today && (path === primarySummary || path.startsWith(summaries+'?')) &&
             !all.days.find(d => d.date === end)?.batterySummary) {
@@ -321,13 +377,15 @@ export async function sync(request: Request,secret?:string) {
     // Garmin filters by the activity start, not the date it was approved.
     // Only expand the activity search on today's delta. Historical jobs and
     // all health metrics retain their exact date ranges.
-    const activityStart = delta && today && wants('activities') ? recentActivityStart(end) : start
+    const activityStart = !job && delta && today && wants('activities') ? recentActivityStart(end) : start
     const activityQuery = '?startDate=' + activityStart + '&endDate=' + end
     // Read the two Body Battery sources first. The remaining Garmin calls can
     // take several seconds, especially when an activity import is in progress.
     await Promise.all([
       wants('summary') && get('laatste dag', primarySummary),
-      wants('energy') && get('energieverloop',batteryReports+'?startDate='+end+'&endDate='+end),
+      wants('energy') && battery(end,end),
+      job && get('hartslagverloop', '/wellness-service/wellness/dailyHeartRate?date=' + end),
+      job && get('stress', '/usersummary-service/stats/stress/daily/'+end+'/'+end),
     ])
     if (delta && wants('summary')) {
       const d = all.days.find(d=>d.date===end)
@@ -344,7 +402,7 @@ export async function sync(request: Request,secret?:string) {
     async function finish(): Promise<Response> {
       await Promise.all([
         wants('oxygen')&&get('VO₂max', '/metrics-service/metrics/maxmet/daily/' + start + '/' + end),
-        wants('heart')&&get('hartslagverloop', '/wellness-service/wellness/dailyHeartRate?date=' + end),
+        !job&&wants('heart')&&get('hartslagverloop', '/wellness-service/wellness/dailyHeartRate?date=' + end),
       ])
       if(delta){
         await Promise.all([
@@ -366,7 +424,7 @@ export async function sync(request: Request,secret?:string) {
           // timelines in the same bounded windows as the summary import.
           batteryEnd = offset === 0 ? shift(b,-1) : b
         await Promise.all([
-          a <= batteryEnd && get('energieverloop',batteryReports+'?startDate='+a+'&endDate='+batteryEnd),
+          a <= batteryEnd && battery(a,batteryEnd),
           get('dagoverzicht', summaries + q),
           get('slaap', '/sleep-service/sleep/dailySleepSummariesByDate' + q),
           get('HRV', '/hrv-service/hrv/daily/' + a + '/' + b),
@@ -411,7 +469,9 @@ export async function sync(request: Request,secret?:string) {
         days: all.days.filter(d=>d.date===end),
         acts: wants('activities') ? all.acts.filter(a=>a.date>=activityStart && a.date<=end) : [],
       }
-      return Response.json({ data: all, warnings: [...warnings],...(delay!=null?{retryInSeconds:delay}:{}) }, { headers })
+      return Response.json({ data: all, warnings: [...warnings],
+        ...(Object.keys(batteryReports).length?{batteryReports}:{}),
+        ...(delay!=null?{retryInSeconds:delay}:{}) }, { headers })
     }
   } catch (error) {
     return problemResponse(stage, problem(error))

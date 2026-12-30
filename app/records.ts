@@ -42,6 +42,10 @@ export const backupSchema = z.object({
       hrvReadings:z.array(z.object({at:instant,value:z.number().min(1).max(600)}).strict()).max(600).optional(),
       scale:z.object({weightKg:z.number().positive().max(600),heightCm:z.number().min(50).max(260).optional(),bodyWater:z.number().positive().max(100).optional(),muscleKg:z.number().positive().max(600).optional(),boneKg:z.number().positive().max(100).optional(),fatPercent:z.number().positive().max(100).optional(),bmi:n}).strict().optional(),
       batteryAt:n,cirqa:charge,
+      pulseReadings:z.array(z.object({at:instant,value:z.number().positive().max(260)}).strict()).max(3000).optional(),
+      stressReadings:z.array(z.object({at:instant,value:z.number().min(0).max(100)}).strict()).max(3000).optional(),
+      garminChecks:z.array(z.object({at:instant,battery:batteryValue.optional(),
+        stress:z.number().min(0).max(100).optional(),steps:count.optional()}).strict()).max(160).optional(),
       batterySummary:z.object({value:batteryValue,receivedAt:instant,preferThrough:instant.optional()}).strict()
         .refine(s=>s.preferThrough==null || s.preferThrough<s.receivedAt).optional(),
       batterySample:z.object({value:batteryValue,at:instant}).strict().optional(),

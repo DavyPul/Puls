@@ -1,17 +1,17 @@
 /** @jsxImportSource ./i18n */
-import {locale} from './locale'
+import {l,locale} from './locale'
 import {useEffect, useEffectEvent, useMemo, useRef, useState, type Dispatch, type SetStateAction} from 'react'
 import {Cloud, CloudCheck, CloudOff, Database, RefreshCw, ShieldCheck, Smartphone, Trash2} from 'lucide-react'
 import {useApp} from './context'
 import {SiteSessionExpired, type Saved} from './store'
 import {exchange, Overlap, removeOnline, send, SyncProblem} from './cloud-client'
-import {changed, rebase, type Preference, type Summary} from './cloud-model'
+import {changed, rebase, type JobStatus, type Preference, type Summary} from './cloud-model'
 import {number} from './core'
 
 const timestamp=(value:string)=>new Date(value).toLocaleString(locale,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})
 type Operation = 'connect'|'sync'|'remove'|'inspect'
 export function useCloud(state:Saved,set:Dispatch<SetStateAction<Saved>>,ready:boolean,paused:boolean,
-  onExpired:()=>void,onSuccess:()=>void) {
+  onExpired:()=>void,onSuccess:()=>void,sessionKey:()=>string) {
   const [message,display]=useState('')
   const [issue,warn]=useState('')
   const [overlap,conflict]=useState<Overlap>()
@@ -99,7 +99,19 @@ export function useCloud(state:Saved,set:Dispatch<SetStateAction<Saved>>,ready:b
   },[ready,dirty,state.real,state.pref,state.favoriteKeys,state.last,paused,active,issue,overlap])
 
   const status=enabled?saved.status:remote
-  return {run,detach,enabled,status,checked:saved?.checked,dirty,issue,overlap,active,message}
+  async function job(type:'start'|'stop'|'status'|'run'){
+    if(!saved)throw new SyncProblem('removed')
+    try{
+      const operation=type==='start'?{type,key:sessionKey()}:{type}
+      const result=await send({action:'job',generation:saved.status.generation,operation})
+      if(!result.job)throw new SyncProblem('offline')
+      return result.job
+    }catch(error){
+      if(error instanceof SiteSessionExpired)onExpired()
+      throw error
+    }
+  }
+  return {run,job,detach,enabled,status,checked:saved?.checked,dirty,issue,overlap,active,message}
 }
 export type CloudState=ReturnType<typeof useCloud>
 
@@ -178,16 +190,16 @@ export function CloudPanel(){
         <p>Puls haalt wijzigingen op bij het openen en bewaart je nieuwe invoer automatisch. Verwijderingen worden ook online verwerkt. Maak een eigen back-up als je ze later wilt kunnen terugzetten.</p>
         <p>Open Puls met hetzelfde account op een ander toestel. Kies daar ook <b>Online opslag</b> en verbind het toestel.</p>
       </>}
+      {c.enabled && <GarminJobPanel/>}
       <div className="inset cloudInfo">
         <h3 className="inline"><ShieldCheck size={18} color="var(--green)"/>Privé voor jouw account</h3>
-        <p>De server versleutelt de inhoud van je gegevens voor opslag. Je Garmin-sleutel blijft buiten de database. Puls haalt nieuwe metingen op als je de app opent met een onthouden Garmin-koppeling.</p>
-        <p>Als Puls gesloten is, blijft je online kopie bewaard. Er worden dan geen nieuwe gegevens bij Garmin opgehaald.</p>
+        <p>Je online gegevens zijn versleuteld. Alleen als je achtergrondsync inschakelt, bewaart de server ook je Garmin-sleutel. Online gegevens wissen stopt de job en wist het logboek en de serversleutel.</p>
       </div>
       <button className="link" onClick={()=>open('connect',undefined,'files')}>Een eigen back-up maken</button>
       {c.enabled && <details className="entryMore">
         <summary>Opslag beheren</summary>
         <div className="stack">
-          <p>Loskoppelen stopt het bijwerken op dit toestel. De lokale en online gegevens blijven bestaan.</p>
+          <p>Loskoppelen stopt het bijwerken op dit toestel. Je gegevens en de instelling voor achtergrondsync blijven bestaan.</p>
           <button className="btn quiet" disabled={disabled} onClick={()=>{agree(false);ask(false);c.detach()}}>Dit toestel loskoppelen</button>
           {!confirm?<button className="link red" disabled={disabled} onClick={()=>ask(true)}><Trash2 size={16}/>Online gegevens wissen</button>:
             <>
@@ -199,4 +211,84 @@ export function CloudPanel(){
       </details>}
     </div>
   </>
+}
+
+export function GarminJobPanel(){
+  const {cloud,connected,busy,open,demo}=useApp()
+  const [status,show]=useState<JobStatus>()
+  const [pending,setPending]=useState(false)
+  const [problem,setProblem]=useState('')
+  const [now,clock]=useState(()=>Date.now())
+  const active=useRef(false)
+  async function command(type:'status'|'start'|'stop'|'run'){
+    if(active.current)return
+    active.current=true
+    setPending(true)
+    setProblem('')
+    try{
+      const data=await cloud.job(type)
+      show(data)
+      clock(Date.now())
+      if((type==='start'||type==='run')&&data.succeeded&&!cloud.overlap)void cloud.run('sync')
+    }catch(e){
+      setProblem(e instanceof SyncProblem?e.message:'Kan de job niet controleren. Vernieuw de status.')
+    }finally{
+      active.current=false
+      setPending(false)
+    }
+  }
+  const refresh=useEffectEvent(()=>{if(document.visibilityState!=='hidden')void command('status')})
+  useEffect(()=>{
+    refresh()
+    const timer=setInterval(()=>refresh(),60000)
+    document.addEventListener('visibilitychange',refresh)
+    return ()=>{clearInterval(timer);document.removeEventListener('visibilitychange',refresh)}
+  },[])
+  const when=(n:number)=>timestamp(new Date(n).toISOString())
+  const disabled=pending || !!busy || cloud.active
+  const canStart=connected&&!demo&&!cloud.overlap
+  const late=!status?.heartbeat||now-status.heartbeat>25*60000
+  const outcomes:Record<string,string>={
+    saved:'Gegevens opgehaald',partial:'Een deel van de bronnen kon niet worden opgehaald.',
+    empty:'Garmin gaf geen daggegevens terug.',running:'Gegevens ophalen…',ready:'Wacht op de volgende ronde.',
+    expired:'Garmin weigerde de sleutel. Koppel Garmin opnieuw.',limited:'Garmin vraagt om te wachten.',
+    failed:'Ophalen mislukt. Puls probeert het bij een volgende ronde opnieuw.',
+    busy:'Je gegevens veranderden tijdens het opslaan. Puls probeert het later opnieuw.'
+  }
+  return <section className="stack inset">
+    <h3 className="inline"><RefreshCw size={18}/>{l('Achtergrondsync','Background sync','Hintergrundsync','Synchronisation en arrière-plan')}</h3>
+    <p>Een gekoppelde planner kan elke 10 minuten de daggegevens ophalen bij Garmin Connect. Je CIRQA moet ze eerst doorsturen.</p>
+    {status && <div role="status" className="stack">
+      <b>{status.enabled?'Serverkoppeling ingeschakeld':'Serverkoppeling uitgeschakeld'}</b>
+      {status.result && outcomes[status.result]&&<small>{outcomes[status.result]}</small>}
+      {status.attempted?<small>Laatste poging · {when(status.attempted)}</small>:null}
+      {status.succeeded?<small>Laatst opgeslagen · {when(status.succeeded)}</small>:null}
+      {status.added&&<>
+        <small>Nieuwe meetpunten bij de laatste opslag</small>
+        <div className="trio">
+          <div><small>Hartslag</small><b>+{status.added.pulse}</b></div>
+          <div><small>Body Battery</small><b>+{status.added.battery}</b></div>
+          <div><small>Stress</small><b>+{status.added.stress}</b></div>
+        </div>
+        {(status.added.overview||status.added.average)&&<small>Apart bewaard · {[
+          status.added.overview?'laatste Body Battery':'',status.added.average?'gemiddelde stress':''
+        ].filter(Boolean).join(' en ')}</small>}
+      </>}
+      {status.heartbeat?<small>Laatste externe oproep · {when(status.heartbeat)}</small>:null}
+      {status.nextTry && status.nextTry>now?<small>Onderbroken tot {when(status.nextTry)}</small>:null}
+      {late&&<p className="cloudWarning">Geen recente oproep van de planner. Automatisch ophalen is nog niet bevestigd.</p>}
+    </div>}
+    {problem&&<small role="alert">{problem}</small>}
+    {status?.enabled ? <>
+      <small>Stoppen wist de online sleutel en de Garmin-sessie. Je metingen blijven bewaard.</small>
+      <button disabled={disabled} className="btn quiet" onClick={()=>void command('run')}>Nu ophalen indien nodig</button>
+      <button disabled={pending} className="link red" onClick={()=>void command('stop')}>Stoppen en serversleutel wissen</button>
+    </> : status && <>
+      <small>Bij het inschakelen bewaart Puls je Garmin-sleutel versleuteld in je privédatabase en haalt het meteen gegevens op. Herhaling vereist een aparte planner. Je kunt de serverkoppeling hier stoppen, ook als je Garmin op dit toestel loskoppelt.</small>
+      {canStart ? <button className="btn" disabled={disabled} onClick={()=>void command('start')}>
+        {l('Achtergrondsync inschakelen','Enable background sync','Hintergrundsync aktivieren','Activer la synchronisation en arrière-plan')}
+      </button>:<button className="link" disabled={disabled} onClick={()=>open('connect')}>Eerst Garmin koppelen</button>}
+    </>}
+    <button className="link" disabled={pending} onClick={()=>void command('status')}>{pending?'Bezig…':'Status vernieuwen'}</button>
+  </section>
 }

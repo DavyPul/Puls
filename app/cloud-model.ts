@@ -1,6 +1,6 @@
 import { batteryUpdate, batteryPoint } from './body-battery'
 import { mergeChecks, mergeIntervals } from './steps'
-import { sortActs, initial, type Activity, type Data, type Day, type Key, type Pref } from './core'
+import { addMissing, fillSlots, sortActs, initial, type Activity, type Data, type Day, type Key, type Pref } from './core'
 
 export type Profile = { pref: Pref; favoriteKeys: Key[] }
 export type Snapshot = Profile & { real: Data; last: string }
@@ -9,7 +9,11 @@ export type Summary = Version & { updated: string; days: number; acts: number }
 export type Checkpoint = { status: Summary; base: Snapshot; checked: string }
 export type Entry = Day | Activity | Profile | string
 export type Change = { key: string; value: Entry | null }
-export type CloudResult = { status: Summary | null; changes?: Change[]; cursor?: string }
+export type JobStatus = {
+  enabled:boolean;heartbeat?:number;attempted?:number;succeeded?:number;result?:string;nextTry?:number
+  added?:{pulse:number;battery:number;stress:number;average:boolean;overview:boolean}
+}
+export type CloudResult = { status: Summary | null; changes?: Change[]; cursor?: string;job?:JobStatus }
 export type Preference = 'device' | 'online'
 export const activityKey = (a: Activity) => a.garminId ? 'a:g'+a.garminId : 'a:l'+a.id
 
@@ -51,6 +55,13 @@ export function equal(a:unknown,b:unknown):boolean {
 // series together, even when the device that saved last has older data.
 function alignSamples(local:Day,remote:Day,base?:Day):[Day,Day]{
   const patch:Partial<Day>={}
+  if(local.garminChecks || remote.garminChecks)
+    patch.garminChecks=addMissing(remote.garminChecks,local.garminChecks)
+  for (const k of ['pulseReadings','stressReadings'] as const)
+    if(local[k] || remote[k])patch[k]=addMissing(remote[k],local[k])
+  for(const k of ['pulse','stressCurve'] as const)
+    if(local[k] && remote[k] && !equal(local[k],remote[k]))
+      patch[k]=fillSlots(remote[k],local[k])
   if (local.stepChecks && remote.stepChecks) {
     patch.stepChecks = mergeChecks(remote.stepChecks, local.stepChecks)
     const last = patch.stepChecks.at(-1)

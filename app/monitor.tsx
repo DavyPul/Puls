@@ -9,6 +9,7 @@ import { daysFor,delta,label,metricLabels,number,shift,show } from './core'
 import { fitnessAge,longevity,minutes,vitals } from './guidance'
 import { asTime } from './health'
 import { Curve, metricIcon } from './visuals'
+import { checkPlot } from './battery-plot'
 import { Basis } from './evidence'
 import { downloadReport } from './report'
 
@@ -65,7 +66,8 @@ export function Monitor(){
   const rows=vitals(data,day)
   const n=rows.filter(s=>s.flag).length,checked=rows.filter(s=>s.lo!=null&&s.v!=null).length
   const history=daysFor(data,date,28)
-  const [period,choose]=useState(day.stressCurve?.some(x=>x!=null)?0:1)
+  const checks=checkPlot(day,'stress')
+  const [period,choose]=useState(day.stressCurve?.some(x=>x!=null)?0:checks?2:1)
   const intraday=day.stressCurve?.some(x=>x!=null)
   return <>
     <div className="columns even healthCols">
@@ -104,14 +106,19 @@ export function Monitor(){
           <div className="row wrap"><h2 className="inline"><Activity size={21} color="var(--orange)"/>Stressverloop</h2>
             <select className="period" value={period} aria-label="Periode voor stress" onChange={e=>choose(+e.target.value)}>
               {intraday&&<option value={0}>Per 10 min</option>}<option value={1}>28 dagen</option>
+              {checks&&<option value={2}>Gemiddelde per controle</option>}
             </select>
           </div>
           <div className="pSplit">
             <div><small>Daggemiddelde</small><b>{number(day.stress)} / 100</b></div>
             <div><small>Hoge stress</small><b>{minutes(day.stressHigh)}</b></div>
           </div>
+          {period===2&&checks?<><Curve key="checks" tone="stress" domain={[0,100]} list={checks.list}
+            ticks={checks.ticks} timeAxis={checks.timeAxis} color="var(--orange)" format={n=>number(n)+' / 100'}/>
+            <small>Garmins daggemiddelde bij elke controle. De tijd geeft aan wanneer Puls de waarde ophaalde.</small></>:<>
           <Curve key={period} tone="stress" domain={[0,100]} list={period||!intraday?history.map(d=>d.stress):day.stressCurve!.map(x=>x??undefined)} ticks={period||!intraday?history.map(d=>label(d.date)):day.stressCurve!.map((_,i)=>asTime(10*i))} color="var(--orange)" format={n=>number(n)+' / 100'}/>
           <small>{intraday?'De daglijn toont de aangeleverde meetblokken.':'Voor deze dag heeft Puls geen stressmetingen per tijdstip. De grafiek toont beschikbare daggemiddelden.'} Een lichamelijke stressreactie kan verschillende oorzaken hebben.</small>
+          </>}
         </section>
         <Report/>
       </div>

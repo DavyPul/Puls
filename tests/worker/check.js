@@ -25,6 +25,10 @@ const applicationTest = {
       body: JSON.stringify({action:'status'}),
     })
     assert.equal((await storage(request({}))).status, 401)
+    const tick=(extra={})=>storage(new Request(origin+'/api/cloud',{
+      method:'POST',headers:{'content-type':'application/json','x-puls':'garmin-tick',...extra},body:'{}'}))
+    assert.equal((await tick({origin})).status,403)
+    assert.equal((await tick()).status,503) // isolated worker has no D1 binding
     const missing = await storage(request({'oai-authenticated-user-id':'test'}))
     assert.equal(missing.status, 503)
     assert.equal((await missing.json()).code, 'setup')
@@ -53,6 +57,9 @@ const applicationTest = {
     const delta=await sync('fixture-normal',undefined,undefined,'delta')
     assert.equal(delta.status,200)
     const update=await delta.json()
+    assert.equal(update.batteryReports['2026-12-19'].chunks,288)
+    assert.equal(update.batteryReports['2026-12-19'].received,2)
+    assert.equal(update.batteryReports['2026-12-19'].usable,2)
     assert.equal(update.data.days[0].battery,45)
     assert.deepEqual(update.data.days[0].batteryReadings,[
       {at:Date.parse('2026-12-19T07:11:00Z'),value:52},
@@ -76,12 +83,13 @@ const applicationTest = {
       assert.deepEqual(today.batterySample,{value:45,at:Date.parse('2026-12-19T07:13:00Z')})
       const streamed = await sync('fixture-normal',undefined,undefined,'delta',true)
       assert.equal(streamed.headers.get('Content-Type'),'application/x-ndjson')
-      const chunks = (await streamed.text()).split('\n').map(s=>JSON.parse(s))
+      const chunks = new TextDecoder().decode(await streamed.arrayBuffer()).split('\n').map(s=>JSON.parse(s))
       assert.equal(chunks.length,2)
       assert.equal(chunks[0].battery,52)
       assert.deepEqual(chunks[0].batterySample,today.batterySample)
       assert.deepEqual(chunks[0].batteryReadings,update.data.days[0].batteryReadings)
       assert.deepEqual(chunks[1].data.days[0].batteryReadings,chunks[0].batteryReadings)
+      assert.equal(chunks[1].batteryReports['2026-12-19'].usable,2)
       assert.equal(chunks[0].steps,undefined)
       assert.deepEqual(chunks[1].data.days,[today])
       assert.deepEqual(chunks[1].data.acts.map(a=>[a.garminId,a.date]),[['618','2026-12-18']])

@@ -73,7 +73,7 @@ assert.ok(manifest && sql.length, 'Missing generic manifest or migrations')
 if (errors.length) throw Error(errors.join('\n'))
 for (const migration of sql) db.exec(migration)
 const names = db.prepare("SELECT name FROM sqlite_schema WHERE type='table' ORDER BY name").all().map(row=>row.name)
-assert.deepEqual(names,['puls_account','puls_activities','puls_days','puls_preferences','puls_tracks'])
+assert.deepEqual(names,['puls_account','puls_activities','puls_days','puls_garmin_history','puls_garmin_job','puls_preferences','puls_tracks'])
 for (const name of names) {
   assert.equal(db.prepare('SELECT count(*) AS n FROM '+name).get().n,0)
   console.log(name, '0 rows')

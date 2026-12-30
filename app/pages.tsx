@@ -42,7 +42,7 @@ import { Seg, Recovery, MetricReport, Measures, Goals, Trends } from './analysis
 import { Activities, Compare, Records, Detail } from './activities'
 import { Nothing } from './dashboard'
 import { ConditionPanel, TrendsSummary } from './condition-panel'
-import { CloudPanel, CloudLink } from './cloud'
+import { CloudPanel, CloudLink, GarminJobPanel } from './cloud'
 import { Sources } from './evidence'
 import { SleepEntry, TemperatureEntry } from './entries'
 import { OverviewMenu } from './quick-links'
@@ -517,6 +517,10 @@ function Connect({files,sleepOnly}:{files:boolean,sleepOnly:boolean}) {
                   : 'Koppelen en ophalen'}
               </button>
             </form>
+            {cloud.enabled && <GarminJobPanel/>}
+            {connected && !cloud.enabled && <button className="btn quiet" onClick={()=>open('cloud')}>
+              Achtergrondsync instellen via Online opslag
+            </button>}
             {connected && <ArchiveCard />}
             {connected && (
               <button className="link" disabled={!!busy} onClick={disconnect}>
@@ -524,8 +528,8 @@ function Connect({files,sleepOnly}:{files:boolean,sleepOnly:boolean}) {
               </button>
             )}
             <p className="caption">
-              Je sleutel gaat via de privéserver van Puls naar Garmin. De app bewaart hem alleen in het
-              geopende tabblad, tenzij je kiest voor versleutelde opslag in deze browser. Iedereen met toegang
+              Je sleutel gaat via de privéserver van Puls naar Garmin. Bij achtergrondsync bewaart de server hem
+              versleuteld tot je die functie stopt. Je kunt je sleutel apart onthouden in deze browser. Iedereen met toegang
               tot dit browserprofiel kan dan synchroniseren. Puls hergebruikt een versleuteld toegangsbewijs in dit tabblad
               tot het verloopt of je de koppeling verwijdert. Alleen de eindtijd van een Garmin-pauze wordt tussen tabbladen gedeeld.
             </p>

@@ -111,7 +111,8 @@ translations, existing UI and the lockfile. Do not create a mock-up.
    or any of my existing Sites.
 3. Provision a NEW private D1 database bound as DB. Apply all SQL migrations
    in drizzle/ in filename order. Verify that puls_account, puls_days,
-   puls_activities, puls_preferences and puls_tracks each contain 0 rows.
+   puls_activities, puls_preferences, puls_tracks, puls_garmin_job and
+   puls_garmin_history each contain 0 rows.
    Do not copy a database, backups, sample records or any existing Site config.
 4. Configure the generated project identity in the new Site's private
    hosting manifest for a server-backed Worker. Set PULS_OWNER to my verified
@@ -152,7 +153,7 @@ Before importing personal records, check these items.
 | Site access | Open **Share** and confirm only you have access. Leave public and workspace-wide sharing off. |
 | Owner session | Open the deployed link while signed in to the account that created the Site. Puls opens with the profile label **Athlete**. |
 | Signed-out session | Open the link in a private window where you are signed out. You should see a sign-in or access screen. If you see a dashboard, stop and correct access first. |
-| Fresh database | The installation report shows zero rows in each of the five application tables. The [database section](#database-and-encryption) lists their names. |
+| Fresh database | The installation report shows zero rows in each of the seven application tables. The [database section](#database-and-encryption) lists their names. |
 | First screen | No activities, measurements or linked Garmin account. You can explore the demo without connecting a device. |
 
 Puls starts in Dutch with the dark theme. Select your initial in the upper-right corner, then **Mijn profiel → Taal → English** to change the language. Choose **Licht** (Light) under **Thema** for the appearance shown here. French, German and Dutch are also available. The app remembers your language and theme in this browser. Some supplemental notes may still use the original Dutch strings.
@@ -227,7 +228,7 @@ Your private Site can be opened on a phone and a computer. Each browser maintain
 1. Start on the device that already has the records you want. Make a [backup](#back-up-and-restore).
 2. Open your initial → **Storage** (`Opslag`). Check the record counts, read the consent text and select **Enable online storage**. Wait for the upload to finish.
 3. On the other device, open the **same Site URL** with the same account. Open Storage, review the online counts and connect this device. If a conflict appears, compare both versions before choosing.
-4. Check a known activity and a day of measurements. The remembered Garmin key stays in the original browser. Connect Garmin separately on the second device if you want to fetch directly from Garmin there too.
+4. Check a known activity and a day of measurements. The browser vault stays on the original device. Enabling background sync stores a separate encrypted credential on the server. Connect Garmin separately on the second device if you want to fetch directly from Garmin there too.
 
 ## Update an existing installation
 
@@ -266,7 +267,7 @@ The device, firmware, recording profile, sensors, Connect account and export det
 4. On your own private browser, select **Remember on this private device** if you want automatic refresh after reopening Puls. Leave it off on shared devices. Choose **Latest 7 days** for your first test and select **Connect and fetch**. Review the date, record counts and latest Body Battery reading. When this works, choose a longer range or **All activities**.
 5. For a full import, let the foreground app work through the activity history. If interrupted, use the resume option under Activities. Older daily wellness summaries have a separate date-based flow.
 
-The link in the form opens Garmin's generic account settings. It contains no personal credential. Each visitor must use their own Garmin account in their own installation. To stop syncing, remove the connection in Puls. To revoke access at the issuer, delete the key in Garmin Connect. Reconnect with a newly generated key after expiry or revocation.
+The link in the form opens Garmin's generic account settings. It contains no personal credential. Each visitor must use their own Garmin account in their own installation. To stop all syncing, turn off background sync in Online storage and disconnect each device. To revoke access at the issuer, delete the key in Garmin Connect. Reconnect with a newly generated key after expiry or revocation.
 
 ### What refresh does
 
@@ -274,7 +275,16 @@ The link in the form opens Garmin's generic account settings. It contains no per
 - With Garmin connected, Puls refreshes when you open it, return to it, tap the sync button or pull down. While visible, it checks roughly every five minutes. If a sync is already running, Puls queues one follow-up. It respects Garmin's rate limits.
 - Puls requests today's Body Battery timeline and daily summary first. The dial can update while the remaining data loads. A changed summary can show a rise after rest or a drop after exercise before the timeline catches up. When the sources disagree, the dashboard shows both values and distinguishes retrieval time from measurement time. The chart keeps its measured points.
 - Approve automatically detected activities in Garmin Connect. Each regular refresh checks activity summaries for today and the previous seven calendar days. A newly approved workout appears on the day it was recorded. Puls keeps existing tracks and fills missing details progressively. This wider search applies only to activity summaries.
-- If Garmin returns only a summary, detailed charts remain partial. Missing nights and activity files are retrieved separately as needed. Garmin may deliver data to its Personal API later than it displays it in Connect. Puls requests the available current value, marks stale readings and cannot guarantee identical values at every moment. Puls has no always-on Garmin background job.
+- If Garmin returns only a summary, detailed charts remain partial. Missing nights and activity files are retrieved separately as needed. Garmin may deliver data to its Personal API later than it displays it in Connect. Puls requests the available current value, marks stale readings and cannot guarantee identical values at every moment. The optional server job described below requires a separate schedule and explicit owner activation.
+
+### Optional Garmin background sync
+
+On an owner-only installation with a working scheduler, first connect Garmin, enable **Online storage** and choose **Enable background sync**. This explicitly allows the server to store an encrypted API key and a short-lived access token. Turning off the job erases both and keeps saved measurements. Disconnecting a single device leaves the job running. Removing the online collection clears the job and history.
+
+The first run fetches the current Brussels day. Each later ten-minute window checks daily summaries, Body Battery, heart rate, stress, sleep, HRV, VO₂ max, weight, oxygen, hydration, fitness age and today's activity summaries. The full archive, original files and historical repairs remain foreground operations. The job preserves existing samples, fills gaps and records the returned daily aggregates separately at retrieval time. The Body Battery chart distinguishes device samples from values reported at each check. A stress average at a check time is a day-to-date average. The phone picks up cloud revisions on open, on return and during normal cloud refresh.
+
+Deployment alone does not set a timer. See [running the scheduled update](GARMIN-JOB.md) for private dispatch, verification and recovery.
+
 
 ### Import files without connecting
 
@@ -581,7 +591,7 @@ Both API routes receive same-origin JSON POST requests. The browser sends an ope
 
 The source contains only SQL schema migrations, schema snapshots and a migration journal. There is no database file, private deployment identity, seeded account or export of personal records in the repository. The public [.openai/hosting.json](.openai/hosting.json) declares only the generic D1 binding `DB` and an unused `r2` binding. The installer adds the new project's identity in the private Site checkout.
 
-Each new database starts with the following five empty application tables. The release audit creates an in-memory SQLite database, applies the migrations and asserts all five row counts are zero. The same read-only verification should be performed against the newly provisioned hosted D1 database.
+Each new database starts with the following seven empty application tables. The release audit creates an in-memory SQLite database, applies the migrations and asserts all seven row counts are zero. The same read-only verification should be performed against the newly provisioned hosted D1 database.
 
 | Table | Purpose |
 | --- | --- |
@@ -590,17 +600,21 @@ Each new database starts with the following five empty application tables. The r
 | puls_activities | Workouts keyed by Garmin ID or local ID |
 | puls_preferences | Profile, favourite cards and last synchronization time |
 | puls_tracks | Current activity links and the selected sharing mask |
+| puls_garmin_job | Owner opt-in, encrypted credential, lease, retry deadline and scheduler status |
+| puls_garmin_history | Encrypted observations and additions, one insert per successful ten-minute window |
 
 Record contents are sealed on the server with AES-GCM using a fresh IV and the generation and record identity as associated data. The server can read them. Record IDs, dates in keys, revisions, owner binding and share metadata remain visible to the storage layer. A null record is a deletion marker so other devices can catch up. A new generation distinguishes a recreated account from an earlier copy. Writes use revision checks to prevent a stale device from silently replacing a newer version.
 
-For a new database, verify these counts **before activation**. Run this read-only query on the new instance only. Every result should be zero. After activation an account row is expected. This check is for new installations only. Existing Puls databases must be preserved during updates.
+For a new database, verify these counts **before activation**. Run this read-only query on the new instance only. Every result should be zero. After activation an account row is expected. A scheduler check can also create a heartbeat row with no credential. This check is for new installations only. Existing Puls databases must be preserved during updates.
 
 ```sql
 SELECT 'puls_account' AS table_name, COUNT(*) AS rows_found FROM puls_account
 UNION ALL SELECT 'puls_days', COUNT(*) FROM puls_days
 UNION ALL SELECT 'puls_activities', COUNT(*) FROM puls_activities
 UNION ALL SELECT 'puls_preferences', COUNT(*) FROM puls_preferences
-UNION ALL SELECT 'puls_tracks', COUNT(*) FROM puls_tracks;
+UNION ALL SELECT 'puls_tracks', COUNT(*) FROM puls_tracks
+UNION ALL SELECT 'puls_garmin_job', COUNT(*) FROM puls_garmin_job
+UNION ALL SELECT 'puls_garmin_history', COUNT(*) FROM puls_garmin_history;
 ```
 
 ## Troubleshooting

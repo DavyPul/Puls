@@ -1,6 +1,7 @@
 /** @jsxImportSource ./i18n */
 import { useState } from 'react'
-import { Sunrise, Check } from 'lucide-react'
+import { Sunrise, Check, RefreshCw } from 'lucide-react'
+import { l } from './locale'
 import { useApp } from './context'
 import { avg, label, number, pct, sum } from './core'
 import { asTime } from './health'
@@ -8,7 +9,7 @@ import {clockTime} from './device'
 import { level } from './insights'
 import { shortTime, sessionWeek } from './overview'
 import { fromSummary } from './body-battery'
-import { batteryPlot } from './battery-plot'
+import { batteryPlot, checkPlot } from './battery-plot'
 import { BatterySource, overviewLabel } from './battery-source'
 import { energyPoints } from './energy-orb'
 import { CoachLink } from './dashboard'
@@ -23,8 +24,11 @@ export function Trio({rows}:{rows:string[][]}) {
 }
 
 export function EnergyToday(){
-  const {day,go,open,data}=useApp()
+  const {day,go,open,data,connected,demo,busy,syncBattery,batteryReport}=useApp()
   const {list,ticks,readings:timed,timeAxis,caption}=batteryPlot(day)
+  const checks=checkPlot(day,'battery')
+  const [view,setView]=useState<{date:string;checks:boolean}>()
+  const showChecks=checks&&(view?.date===day.date?view.checks:checks.list.length>list.length)
   const {moments,readings}=energyPoints(day,data.acts,timed)
   const current=level(day)
   const [selection,select]=useState<number>()
@@ -47,16 +51,36 @@ export function EnergyToday(){
       <div className="box pad energyChart">
         <h3>Je energie sinds middernacht</h3>
         <BatterySource day={day}/>
-        {list.length?<Curve list={list} color="var(--mint)" tone="energy" domain={[0,100]} ticks={ticks} timeAxis={timeAxis}
+        {checks&&list.length>0&&<div className="momentChoices">
+          <button aria-pressed={!showChecks} onClick={()=>setView({date:day.date,checks:false})}>Meetpunten</button>
+          <button aria-pressed={!!showChecks} onClick={()=>setView({date:day.date,checks:true})}>Opgehaald door Puls</button>
+        </div>}
+        {checks&&showChecks?<>
+          <Curve key="checks" list={checks.list} ticks={checks.ticks} timeAxis={checks.timeAxis}
+            color="var(--mint)" tone="energy" domain={[0,100]} format={v=>number(v)+' / 100'}/>
+          <small>{checks.caption}</small>
+          <small>De laatste waarde die Garmin Connect bij elke controle doorgaf. De tijd op de grafiek is het ophaalmoment. Je CIRQA kan die waarde eerder gemeten hebben.</small>
+        </>:list.length?<Curve list={list} color="var(--mint)" tone="energy" domain={[0,100]} ticks={ticks} timeAxis={timeAxis}
           format={v=>number(v)+' / 100'} selected={picked} onSelect={pick}/>:<>
           <p>Voor deze dag heeft Garmin nog geen meetpunten per tijdstip gedeeld.</p>
-          <button className="link" onClick={()=>open('connect')}>Garmin en data</button>
+          {demo&&<button className="link" onClick={()=>open('connect')}>Garmin en data</button>}
         </>}
         {day.wakeBattery!=null&&<div className="inline wakeTime"><Sunrise size={18} color="var(--orange)"/>
           {day.sleepEnd!=null?asTime(day.sleepEnd)+' · ':''}Opgestaan met {number(day.wakeBattery)}
         </div>}
-        {list.length>0&&<small>{caption}</small>}
-        {moments.some(m=>m.name!=='Opstaan'&&m.name!=='Laatste')&&
+        {!showChecks&&list.length>0&&<small>{caption}</small>}
+        {!demo && batteryReport && <small className="batterySource" role="status">
+          <span>{l('Laatste aanvraag','Last request','Letzte Abfrage','Dernière requête')} · {batteryReport.chunks
+            ? batteryReport.chunks+' '+l('tijdvakken','intervals','Intervalle','intervalles')
+            : l('standaardrapport','default report','Standardbericht','rapport standard')}</span>
+          <span>Garmin · {batteryReport.received} {l('ontvangen','received','erhalten','reçus')} · {batteryReport.usable} {l('unieke meetpunten','distinct samples','eindeutige Messwerte','mesures distinctes')}</span>
+        </small>}
+        {!demo && <button className="link inline" disabled={!!busy}
+          onClick={()=>connected ? void syncBattery() : open('connect')}>
+          <RefreshCw size={15}/>{connected ? l('Tijdlijn vernieuwen','Refresh timeline','Zeitverlauf aktualisieren','Actualiser la chronologie') :
+            l('Garmin koppelen','Connect Garmin','Garmin verbinden','Connecter Garmin')}
+        </button>}
+        {!showChecks&&moments.some(m=>m.name!=='Opstaan'&&m.name!=='Laatste')&&
           <div className="momentChoices">
             {moments.filter(m=>m.when!=null && m.name!=='Opstaan').map(m=>{
               const i=timed?.findLastIndex(p=>p.t===m.when && p.v===m.value) ?? m.when!/10

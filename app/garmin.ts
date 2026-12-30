@@ -146,6 +146,18 @@ function timedEnergy(o:Row, date:string) {
   }
   return rows.length ? mergeBatteryReadings([], rows) : undefined
 }
+function timedVitals(list:unknown,date:string,stress=false) {
+  if(!Array.isArray(list))return
+  const {start,end}=batteryWindow(date), limit=Date.now()+minuteMs
+  const rows=new Map<number,number>()
+  for(const p of list) {
+    if(!Array.isArray(p))continue
+    const at=stamp(p[0]),value=pos(p[1],stress?100:260)
+    if(value==null||(!stress&&!value)||!validInstant(at)||at<start||at>=end||at>limit||rows.has(at))continue
+    rows.set(at,value)
+  }
+  if(rows.size)return Array.from(rows,([at,value])=>({at,value})).sort((a,b)=>a.at-b.at)
+}
 function series(o: Row, battery: boolean, stress = false) {
   const list = stress ? (o.stressValuesArray ?? o.stressLevelValuesArray) : battery ? o.bodyBatteryValuesArray : o.heartRateValues
   if (!Array.isArray(list) || !list.length) return
@@ -221,6 +233,8 @@ export function dayRead(r: Row, axis: 'report' | 'calendar' = 'report'): Day | u
     napMinutes: mm(o.napTimeSeconds ?? o.napDurationInSeconds ?? o.totalNapTimeSeconds),
     sleepNeed: sleepNeed != null && sleepNeed >= 1 ? sleepNeed : undefined,
     stressCurve: series(o,false,true),
+    pulseReadings:timedVitals(o.heartRateValues,date),
+    stressReadings:timedVitals(o.stressValuesArray??o.stressLevelValuesArray,date,true),
     stressHigh: mm(o.highStressDurationInSeconds ?? o.highStressDuration),
     pulse: series(o, false),
     energy,
@@ -235,7 +249,7 @@ export function dayRead(r: Row, axis: 'report' | 'calendar' = 'report'): Day | u
     rest: pos(hr.restingValue ?? o.restingHeartRate ?? o.restingHeartRateInBeatsPerMinute, 260) || undefined,
     high: pos(hr.maxValue ?? o.maxHeartRate, 270) || undefined,
     low: pos(hr.minValue ?? o.minHeartRate, 260) || undefined,
-    stress: pos(objectFields(o.stress).avgLevel ?? o.averageStressLevel ?? o.avgStressLevel, 100),
+    stress: pos(objectFields(o.stress).avgLevel ?? o.averageStressLevel ?? o.avgStressLevel ?? o.overallStressLevel, 100),
     cal: pos(objectFields(o.calories).burnedActive ?? o.activeKilocalories ?? o.activeCalories),
     active: pos(objectFields(o.intensityMinutes).total ?? o.intensityMinutes) ?? (moderate!=null && vigorous!=null?moderate+2*vigorous:undefined),
     sleep: mm(o.sleepTimeSeconds ?? o.durationInSecondsAsleep) || undefined,

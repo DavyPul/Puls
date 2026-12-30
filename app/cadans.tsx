@@ -34,7 +34,7 @@ import {
 import { healthTabs, type HealthTab, type HealthPatch, type Context, type Page, type View, AppContext } from './context'
 import { CloudLink, useCloud } from './cloud'
 import { watchReturns, RefreshQueue } from './live-refresh'
-import { readLiveSync } from './live-sync'
+import { readLiveSync, type SyncResult } from './live-sync'
 import { PullRefresh } from './use-refresh'
 import { observeSteps } from './steps'
 import { newStepDays, stepGap } from './step-week'
@@ -105,7 +105,7 @@ export default function Puls({ signInPath }: { signInPath: string }) {
   const day = data.days.find((d) => d.date === date) ?? { date }
   const panel = stack.at(-1)
   const cloud = useCloud(state, set, ready, demo || !!busy || (!!panel && panel.panel!=='activity') || expired || loadingArchive,
-    () => setExpired(true), () => setExpired(false))
+    () => setExpired(true), () => setExpired(false), () => session.current)
   function clearModal() {
     setStack([])
   }
@@ -261,6 +261,8 @@ export default function Puls({ signInPath }: { signInPath: string }) {
       const live = !k.trim() && !demo && end === isToday()
       const response = await remote(key, end, full ? 84 : n, undefined, undefined, undefined, undefined, live)
       const result = await readLiveSync(response,end,d=>{if(live && key===session.current)showBattery(d)})
+      if (result.batteryReports)
+        set(s=>({...s,ledger:{...s.ledger,battery:{...s.ledger?.battery,...result.batteryReports}}}))
       setExpired(false)
       session.current = key
       lastAuto.current=queue.current.timestamp()
@@ -319,6 +321,33 @@ export default function Puls({ signInPath }: { signInPath: string }) {
     session.current = ''
     linked(false)
     toast('Koppeling op dit toestel verwijderd.')
+  }
+  async function syncBattery() {
+    if (working.current) return
+    const key=session.current
+    if (!key || demo) return open('connect')
+    if (queue.current.paused(cooldown.current)) return toast(syncIssue||'Garmin vraagt even te wachten.')
+    if (fetchingBattery.current===date) return toast('Puls haalt deze tijdlijn al op.')
+    working.current=true
+    progress('Body Battery ophalen…')
+    try {
+      const res=await remote(key,date,1,undefined,undefined,'delta',['energy'])
+      const result=await res.json() as SyncResult
+      if (key!==session.current) return
+      const until=warningPause(result)
+      if (until) {cooldown.current=until;issue(pauseLabel(until));return}
+      const report=result.batteryReports?.[date]
+      set(s=>({...s,real:combine(s.real,result.data),
+        ledger:{...s.ledger,battery:{...s.ledger?.battery,[date]:report??null}}}))
+      toast(report?.usable ? 'Body Battery bijgewerkt voor '+label(date)+'.' :
+        'Geen bruikbare tijdstippen ontvangen. Eerdere metingen blijven bewaard.')
+    } catch (e) {
+      throttle(e)
+      reportFailure(e)
+    } finally {
+      working.current=false
+      progress('')
+    }
   }
   async function syncNight() {
     if (working.current) return
@@ -403,7 +432,7 @@ export default function Puls({ signInPath }: { signInPath: string }) {
       const wanted=selectParts(cached,true).filter(p=>!['night','hrv','age'].includes(p)||!cached?.sleep||
         Date.now()-(state.ledger?.sleep?.[end]??0)>3*3600000)
       const res=await remote(key,end,1,undefined,undefined,'delta',wanted,true)
-      const {data:patchData,warnings,retryInSeconds}=await readLiveSync(res,end,d=>{
+      const {data:patchData,warnings,retryInSeconds,batteryReports}=await readLiveSync(res,end,d=>{
         if(key===session.current)showBattery(d)
       })
       if(key!==session.current)return
@@ -420,6 +449,7 @@ export default function Puls({ signInPath }: { signInPath: string }) {
         const ledger=s.ledger??{}
         return {...s,real:mergeLive(s.real,observeSteps(patchData, new Date(now)),end),last:measured&&!limited?new Date(now).toISOString():s.last,
           ledger:{...ledger,through:ledger.through??prev,
+            battery:batteryReports?{...ledger.battery,...batteryReports}:ledger.battery,
             sleep:wanted.includes('night')&&!warnings.includes('nachtdetails')&&!limited?
               {...ledger.sleep,[end]:now}:ledger.sleep}}
       })
@@ -484,6 +514,7 @@ export default function Puls({ signInPath }: { signInPath: string }) {
     try{await collect(a,true)}finally{working.current=false;progress('')}
   }
   const turn=useRef(0), nextDayCheck=useRef(0), fetchingNight=useRef('')
+  const fetchingBattery=useRef('')
   const retrySteps = useRef(0)
   const stepViews = useRef<{ home?:string, detail?:string }>({})
   const watchStepWeek = useCallback((start:string, detailed:boolean) => {
@@ -496,7 +527,8 @@ export default function Puls({ signInPath }: { signInPath: string }) {
     if(!ready||demo||!key||expired||working.current||backfill.current||cloud.active||cloud.overlap||
       document.hidden||!navigator.onLine||Date.now()<cooldown.current)return
     const focus=panel?.panel==='activity'?panel.id:undefined
-    const job=Date.now()<nextDayCheck.current?undefined:gap(real,state.ledger??{},last,today,date,page==='Herstel'&&section==='Slaap',Date.now())
+    const job=Date.now()<nextDayCheck.current?undefined:gap(real,state.ledger??{},last,today,date,
+      page==='Herstel'&&section==='Slaap',Date.now(),page==='Herstel'&&section==='Energie')
     const activity=nextDetail(real.acts,focus,Date.now())
     const visibleWeek = panel?.panel === 'metric' && panel.key === 'steps' ? stepViews.current.detail :
       !panel && page === 'Vandaag' ? stepViews.current.home : undefined
@@ -515,13 +547,14 @@ export default function Puls({ signInPath }: { signInPath: string }) {
           return {...s, ledger:{...s.ledger,steps},
             real: fresh.length ? combine(s.real, {days:fresh, acts:[]}) : s.real}
         })
-      } else if(activity && (!job||activity.id===focus||(job.kind!=='night'&&turn.current++%3!==2))){
+      } else if(activity && (!job||activity.id===focus||(job.kind!=='night'&&job.kind!=='battery'&&turn.current++%3!==2))){
         await collect(activity,false)
       }else if(job){
         if(job.parts.includes('night'))fetchingNight.current=job.date
+        if(job.parts.includes('energy'))fetchingBattery.current=job.date
         nextDayCheck.current=Date.now()+(job.kind==='night'?5000:15000)
         const res=await remote(key,job.date,1,undefined,undefined,'delta',job.parts)
-        const {data:d,warnings,retryInSeconds}=await res.json() as {data:Data;warnings:string[];retryInSeconds?:number}
+        const {data:d,warnings,retryInSeconds,batteryReports}=await res.json() as SyncResult
         if(key!==session.current)return
         const now=Date.now()
         if(warnings.some(w=>['activiteiten','laatste dag','dagoverzicht'].includes(w)))nextDayCheck.current=now+600000
@@ -529,9 +562,10 @@ export default function Puls({ signInPath }: { signInPath: string }) {
         if(until){cooldown.current=until;issue(pauseLabel(until));return}
         set(s=>{
           const l=s.ledger??{}
-          const checked=job.kind==='night'?l.checked:{...l.checked,[job.date]:now}
+          const checked=job.kind==='night'||job.kind==='battery'?l.checked:{...l.checked,[job.date]:now}
+          const battery=job.parts.includes('energy') ? {...l.battery,[job.date]:batteryReports?.[job.date]??null} : l.battery
           const sleep=job.parts.includes('night')?{...l.sleep,[job.date]:now}:l.sleep
-          return {...s,real:combine(s.real,d),ledger:{...l,checked,sleep,
+          return {...s,real:combine(s.real,d),ledger:{...l,checked,sleep,battery,
             ...(job.kind==='close'&&!warnings.some(w=>['activiteiten','laatste dag','dagoverzicht'].includes(w))?{through:shift(job.date,1),closed:job.date}:{})}}
         })
       }
@@ -540,7 +574,7 @@ export default function Puls({ signInPath }: { signInPath: string }) {
       throttle(err)
       if(span)retrySteps.current = Date.now() + 600000
       if(!sessionError(err) && !span)cooldown.current=Math.max(cooldown.current,Date.now()+60000)
-    }finally{backfill.current=false;fetchingNight.current=''}
+    }finally{backfill.current=false;fetchingNight.current='';fetchingBattery.current=''}
   })
   useEffect(()=>{
     if(!ready||!connected||demo||expired)return
@@ -753,6 +787,8 @@ export default function Puls({ signInPath }: { signInPath: string }) {
     disconnect,
     watchStepWeek,
     syncNight,
+    syncBattery,
+    batteryReport:state.ledger?.battery?.[date],
     syncOxygen,
     syncDetail,
     pending,syncIssue,
