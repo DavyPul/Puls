@@ -798,7 +798,7 @@ export default function Puls({ signInPath }: { signInPath: string }) {
   }
   if(!ready && opening!=='loading')return (
     <main className="inset stack" role="alert" style={{maxWidth:460,margin:'12vh auto'}}>
-      <h2>Puls v26</h2>
+      <h2>Puls v27</h2>
       <p>{opening==='blocked'?'Sluit de andere vensters van Puls op dit toestel. De update gaat daarna automatisch verder.':
         'Je lokale gegevens konden niet worden geopend. Wis je browsergegevens niet. Controleer de vrije opslagruimte en probeer opnieuw.'}</p>
       {opening==='failed'&&<button className="btn" onClick={()=>location.reload()}>Opnieuw proberen</button>}
@@ -904,7 +904,7 @@ export default function Puls({ signInPath }: { signInPath: string }) {
           </button>
           <button onClick={() => open('lab')}>Wat is nieuw?</button>
           <button onClick={() => open('settings')}>
-            <Settings size={16} /> Instellingen · Puls v26
+            <Settings size={16} /> Instellingen · Puls v27
           </button>
         </footer>
       </main>

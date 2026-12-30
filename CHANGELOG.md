@@ -2,7 +2,7 @@
 
 Each release records new features, changes to existing behaviour and upgrade notes. See the [version history](README.md#version-history) for the full timeline.
 
-## Unreleased
+## v27 · 30 December 2026
 
 - Optional ten-minute Garmin collection while Puls is closed. Enable online storage and background sync separately. The scheduler requires owner-private service access. See [the setup and verification guide](GARMIN-JOB.md).
 - Add a standalone cron caller for a separate Worker or a private server, plus counts of new measured points in the latest saved batch. ChatGPT's built-in hourly limit requires an independent timer for ten-minute runs.

@@ -1,6 +1,6 @@
 # Puls · Garmin health and training dashboard for ChatGPT Sites
 
-Puls turns your Garmin Connect measurements and workouts into a personal health, training and recovery dashboard. Explore sleep stages, Body Battery, HRV, activity routes, step charts, training trends and weekly reports from your phone or computer. Version 25 adds automatic climb detection and a per-ride cycling report.
+Puls turns your Garmin Connect measurements and workouts into a personal health, training and recovery dashboard. Explore sleep stages, Body Battery, HRV, activity routes, step charts, training trends and weekly reports from your phone or computer. Version 27 adds a more detailed Body Battery timeline and optional background collection.
 
 **Create your own private Puls app with ChatGPT Sites.** Download the source, upload it to ChatGPT and paste the installation prompt below. ChatGPT prepares the server, database and deployment. You do not need to install JavaScript tools, rent a server or provide an OpenAI API key.
 
@@ -8,7 +8,7 @@ Puls turns your Garmin Connect measurements and workouts into a personal health,
 
 [![Puls v24 dashboard in the light theme, showing the fictional Athlete profile and Body Battery](docs/screenshots/today.jpg)](docs/screenshots/today.jpg)
 
-*Dashboard captured in v24, light theme, built-in demo. The readings in this image are fictional. Current release: [**v26**](CHANGELOG.md).*
+*Dashboard captured in v24, light theme, built-in demo. The readings in this image are fictional. See the [v27 release notes](CHANGELOG.md).*
 
 ## Highlights
 
@@ -24,11 +24,11 @@ Each person needs a separate private installation and their own data source. The
 
 ## Version history
 
-> **Current release · v26 · 29 December 2026**
+> **Current release · v27 · 30 December 2026**
 >
-> **New** · Named climbs with optional open maps, seasonal day and evening scenes, running splits and a short daily check-in.
+> **New** · Inspect Garmin measurement times and separate server observations. See how many new heart rate, Body Battery and stress samples each run added.
 >
-> **Changed** · Recovery baselines, chart source selection, Garmin session reuse, incremental local storage and backup handling. The classic interface remains in place.
+> **Setup** · Apply migration 0002. Background sync is opt-in. A separate [timer](GARMIN-JOB.md) is required for automatic ten-minute checks.
 >
 > [Changelog and upgrade notes](CHANGELOG.md) · [Update an installation](#update-an-existing-installation) · [Cycling methods](#how-the-cycling-calculations-work)
 
@@ -36,7 +36,8 @@ The table is maintained newest first. Version numbers follow the application bui
 
 | Version | What was added or improved |
 | --- | --- |
-| [**v26**](CHANGELOG.md) | Named climbs, running splits, eight seasonal backgrounds, check-in, revised recovery and training inputs, Garmin session reuse and automatic local storage upgrade. |
+| [**v27**](CHANGELOG.md) | Detailed Body Battery charts, separate retrieval times, optional Garmin job, encrypted journal and counts of new samples. |
+| [v26](https://github.com/DavyPul/Puls/commit/b5a313781b8f43a4e4d8ebf9aee49a1d195d5dec) | Named climbs, running splits, eight seasonal backgrounds, check-in, revised recovery and training inputs, Garmin session reuse and automatic local storage upgrade. |
 | [v25](https://github.com/DavyPul/Puls/commit/3dbfb4a11c74764e246d918b4822287c532e432d) | **Cycling report** at the top of every bike activity; **automatic climb detection**, gradient-coloured elevation profiles, elapsed time, power, heart rate, cadence, W/kg and GPS-based comparison with previous climbs. Route comparison, first-versus-last-third power, steady-effort heart-rate drift, best 20-minute power, wind and recovery. No new storage or API calls for the analysis. |
 | [v24](https://github.com/DavyPul/Puls/commit/c06c124a2eb532622d4cb9d332b67607a4f0935a) | Recover Garmin activities approved after their original date by checking a rolling seven-day activity window; preserve existing tracks and the exact health-data refresh window. |
 | v23 | Prioritize Body Battery in streamed refresh responses; refresh when returning to the app; reconcile new daily summary values with timed measurements and keep their timestamps distinct. |
@@ -232,7 +233,7 @@ Your private Site can be opened on a phone and a computer. Each browser maintain
 
 ## Update an existing installation
 
-**Moving to v26** · The existing D1 schema is compatible. Each browser converts its local v25 snapshot in a single transaction on first open. If prompted, close other Puls windows on that device. Keep your browser data if conversion fails. See [upgrade notes](CHANGELOG.md#upgrading-from-v25).
+**Moving to v27** · Keep the existing private Site, DB binding, owner and encryption key. Apply the pending 0002 migration to add the job and history tables. No data or credentials are transferred from another installation. Enable background sync separately and provide a scheduler for unattended use. Each browser converts its local v25 snapshot in a single transaction on first open. If prompted, close other Puls windows on that device. Keep your browser data if conversion fails. See [upgrade notes](CHANGELOG.md#upgrading-from-v25).
 
 Download a backup first. Return to the Site's original conversation or select the existing Site for editing in ChatGPT. Attach the updated source ZIP or select the desired GitHub revision. Changes to the repository do not automatically update your private installation.
 
@@ -302,7 +303,7 @@ The file importer allows 25,000,000 bytes per input, at most 160 supported ZIP e
 
 ## Using Puls
 
-The footer link **Wat is nieuw?** (or `?view=nieuw` on your own installation) opens the v26 overview, same-day recovery comparison and five example climbs. **Settings → Achtergrond van Vandaag** offers automatic seasons, a fixed season and the original track. Light and dark themes use different photos.
+The footer link **Wat is nieuw?** (or `?view=nieuw` on your own installation) opens the v27 overview, same-day recovery comparison and five example climbs. **Settings → Achtergrond van Vandaag** offers automatic seasons, a fixed season and the original track. Light and dark themes use different photos.
 
 On a cycling activity, open a climb to review the matched name or save your own. The Paterberg, Koppenberg, Taaienberg, Oude Kwaremont and Muur van Geraardsbergen have bundled uphill reference paths. Personal rides can use optional OpenFreeMap tiles. A nearby place or road is labelled as a hint when an official climb name cannot be established.
 

@@ -30,11 +30,18 @@ export function LabTools(){
     finally{wait(false)}
   }
   return <>
-    <h2 id="modalHeading">Nieuw in Puls v26</h2>
+    <h2 id="modalHeading">Nieuw in Puls v27</h2>
     <div className="stack">
-      <small>29 december 2026 · Sinds v25</small>
+      <small>30 december 2026 · Sinds v26</small>
       <section className="inset stack">
-        <h3>Nieuw</h3>
+        <h3>Body Battery en achtergrondsync</h3>
+        <p>Bekijk de meetpunten van Garmin op hun eigen tijdstip. Als Puls ook waarden op de achtergrond heeft opgehaald, kun je die apart bekijken.</p>
+        <p>Onder Online opslag zie je hoeveel nieuwe meetpunten de laatste controle toevoegde voor hartslag, Body Battery en stress.</p>
+        <p>Bij inschakeling bewaart Puls je Garmin-sleutel versleuteld op de server. Automatisch ophalen om de tien minuten vereist een aparte planner.</p>
+        <button className="link" onClick={()=>open('cloud')}>Online opslag bekijken</button>
+      </section>
+      <section className="inset stack">
+        <h3>Eerder in v26</h3>
         <p>Je fietsrit toont namen bij herkende hellingen. Je kunt zelf een naam bewaren. Extra kaartgegevens van OpenStreetMap via OpenFreeMap vragen eerst je toestemming.</p>
         <p>Geef met een korte check-in aan hoe je je voelt. Bekijk ook je nieuwe loopanalyses en de uitleg bij je herstel.</p>
         <p>Vandaag volgt de seizoenen, met aparte foto’s voor het lichte en donkere thema. De oorspronkelijke piste blijft beschikbaar.</p>
